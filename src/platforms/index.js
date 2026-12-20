@@ -18,7 +18,8 @@ function getClientPlatformTokens(clientId, platform) {
   if (!clientId) return null;
   try {
     const accounts = db.getAccountsByClient(clientId);
-    const acc = accounts.find((a) => a.platform.toLowerCase() === platform.toLowerCase());
+    const matches = accounts.filter((a) => String(a.platform).toLowerCase() === String(platform).toLowerCase());
+    const acc = matches[matches.length - 1];
     return acc ? acc.tokens : null;
   } catch {
     return null;

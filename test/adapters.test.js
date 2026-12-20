@@ -6,8 +6,13 @@
 const test = require('node:test');
 const assert = require('node:assert');
 const { apiKeyAuth } = require('../src/middleware/auth');
-const { publishThreads, postThreadsFirstReply } = require('../src/platforms/threads');
-const { publishFacebook, postFacebookFirstComment } = require('../src/platforms/facebook');
+// Exercise the actually wired platform registry (not the legacy unwired standalone adapters)
+const {
+  publishThreads,
+  postThreadsFirstReply,
+  publishFacebook,
+  postFacebookFirstComment
+} = require('../src/platforms');
 
 test('Security Middleware: apiKeyAuth', async (t) => {
   await t.test('passes when API_KEY is not configured', () => {
@@ -151,7 +156,7 @@ test('Platform Adapter: Facebook Page Live API Dispatch', async (t) => {
     delete process.env.META_PAGE_ID;
     const res = await publishFacebook({ client_id: 9999, master_text: 'Test FB' });
     assert.strictEqual(res.success, false);
-    assert(res.error.includes('Facebook Page credentials missing'));
+    assert(res.error.includes('Facebook is not connected'));
   });
 
   await t.test('executes feed post for text content', async () => {

@@ -59,23 +59,25 @@ router.delete('/api/clients/:id', requireAuth, requireRole(ROLES.OWNER), (req, r
 
 router.get('/api/clients/:id/accounts', requireAuth, enforceTenantScope, (req, res) => {
   try {
-    const accounts = db.getAccountsByClient(req.params.id);
+    const clientId = parseInt(req.params.id, 10);
+    const accounts = db.getSafeAccountsByClient(clientId);
     res.json({ success: true, accounts });
   } catch (err) {
     res.status(500).json({ success: false, error: err.message });
   }
 });
 
-router.get('/api/accounts', requireAuth, requireRole(ROLES.OWNER, ROLES.ADMIN), (_req, res) => {
+router.get('/api/accounts', requireAuth, requireRole(ROLES.OWNER, ROLES.ADMIN), (req, res) => {
   try {
-    const accounts = db.getAllAccounts();
+    const clientId = req.user.role === ROLES.OWNER ? null : req.user.client_id;
+    const accounts = db.getAllAccounts(clientId);
     res.json({ success: true, accounts });
   } catch (err) {
     res.status(500).json({ success: false, error: err.message });
   }
 });
 
-router.post('/api/clients/:id/accounts', requireAuth, enforceTenantScope, validateBody(createAccountSchema), (req, res) => {
+router.post('/api/clients/:id/accounts', requireAuth, requireRole(ROLES.OWNER, ROLES.ADMIN), enforceTenantScope, validateBody(createAccountSchema), (req, res) => {
   try {
     const clientId = parseInt(req.params.id, 10);
     const { platform, account_name, account_handle, tokens } = req.body;
@@ -95,11 +97,10 @@ router.post('/api/clients/:id/accounts', requireAuth, enforceTenantScope, valida
   }
 });
 
-router.delete('/api/accounts/:id', requireAuth, (req, res) => {
+router.delete('/api/accounts/:id', requireAuth, requireRole(ROLES.OWNER, ROLES.ADMIN), (req, res) => {
   try {
     const accountId = parseInt(req.params.id, 10);
-    const accounts = db.getAllAccounts();
-    const account = accounts.find((a) => a.id === accountId);
+    const account = db.getAccountById(accountId);
     if (!account) {
       return res.status(404).json({ success: false, error: 'Account not found' });
     }
@@ -124,7 +125,7 @@ router.delete('/api/accounts/:id', requireAuth, (req, res) => {
 });
 
 // Audit Logs
-router.get('/api/clients/:id/audit', requireAuth, requireRole(ROLES.OWNER, ROLES.ADMIN), (req, res) => {
+router.get('/api/clients/:id/audit', requireAuth, requireRole(ROLES.OWNER, ROLES.ADMIN), enforceTenantScope, (req, res) => {
   try {
     const clientId = parseInt(req.params.id, 10);
     const limit = req.query.limit ? parseInt(req.query.limit, 10) : 50;
@@ -136,7 +137,7 @@ router.get('/api/clients/:id/audit', requireAuth, requireRole(ROLES.OWNER, ROLES
 });
 
 // GDPR Data Subject Access Request (DSAR) Export
-router.get('/api/clients/:id/export', requireAuth, requireRole(ROLES.OWNER, ROLES.ADMIN), (req, res) => {
+router.get('/api/clients/:id/export', requireAuth, requireRole(ROLES.OWNER, ROLES.ADMIN), enforceTenantScope, (req, res) => {
   try {
     const clientId = parseInt(req.params.id, 10);
     const data = db.exportClientData(clientId);

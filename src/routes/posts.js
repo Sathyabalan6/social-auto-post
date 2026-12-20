@@ -2,7 +2,7 @@ const express = require('express');
 const db = require('../db');
 const logger = require('../logger');
 const { ROLES } = require('../auth');
-const { requireAuth, enforceTenantScope } = require('../middleware/auth');
+const { requireAuth, requireRole, enforceTenantScope } = require('../middleware/auth');
 const { validateBody } = require('../middleware/validate');
 const { reschedulePostSchema } = require('../validation/schemas');
 const { compilePost } = require('../compiler');
@@ -12,7 +12,7 @@ const { uploadFields } = require('../middleware/upload');
 const router = express.Router();
 
 // 1. Create Post (Immediate or Scheduled)
-router.post('/api/posts', requireAuth, enforceTenantScope, uploadFields, async (req, res) => {
+router.post('/api/posts', requireAuth, requireRole(ROLES.OWNER, ROLES.ADMIN, ROLES.EDITOR), enforceTenantScope, uploadFields, async (req, res) => {
   try {
     const idempotencyKey = req.headers['idempotency-key'];
     if (idempotencyKey) {
@@ -74,9 +74,14 @@ router.post('/api/posts', requireAuth, enforceTenantScope, uploadFields, async (
       }
     }
 
-    const clientId = req.user.role === ROLES.OWNER && body.client_id
-      ? parseInt(body.client_id, 10)
-      : req.user.client_id;
+    let clientId = req.user.client_id;
+    if (req.user.role === ROLES.OWNER && body.client_id !== undefined && String(body.client_id).trim() !== '') {
+      const parsedClientId = Number.parseInt(body.client_id, 10);
+      if (!Number.isInteger(parsedClientId) || parsedClientId <= 0 || !db.getClients().some((c) => c.id === parsedClientId)) {
+        return res.status(400).json({ success: false, error: 'Invalid client workspace' });
+      }
+      clientId = parsedClientId;
+    }
 
     const postRecord = {
       ...compiled,
@@ -151,7 +156,7 @@ router.get('/api/posts', requireAuth, (req, res) => {
 });
 
 // 3. Update / Edit post
-router.put('/api/posts/:id', requireAuth, enforceTenantScope, uploadFields, async (req, res) => {
+router.put('/api/posts/:id', requireAuth, requireRole(ROLES.OWNER, ROLES.ADMIN, ROLES.EDITOR), enforceTenantScope, uploadFields, async (req, res) => {
   try {
     const id = parseInt(req.params.id, 10);
     const existing = db.getPostById(id);
@@ -249,7 +254,7 @@ router.put('/api/posts/:id', requireAuth, enforceTenantScope, uploadFields, asyn
 });
 
 // 4. Atomic Reschedule
-router.patch('/api/posts/:id/schedule', requireAuth, enforceTenantScope, validateBody(reschedulePostSchema), (req, res) => {
+router.patch('/api/posts/:id/schedule', requireAuth, requireRole(ROLES.OWNER, ROLES.ADMIN, ROLES.EDITOR), enforceTenantScope, validateBody(reschedulePostSchema), (req, res) => {
   try {
     const id = parseInt(req.params.id, 10);
     const { scheduled_at } = req.body;
@@ -290,7 +295,7 @@ router.patch('/api/posts/:id/schedule', requireAuth, enforceTenantScope, validat
 });
 
 // 5. Delete post
-router.delete('/api/posts/:id', requireAuth, enforceTenantScope, (req, res) => {
+router.delete('/api/posts/:id', requireAuth, requireRole(ROLES.OWNER, ROLES.ADMIN, ROLES.EDITOR), enforceTenantScope, (req, res) => {
   try {
     const id = parseInt(req.params.id, 10);
     const post = db.getPostById(id);
@@ -336,7 +341,7 @@ router.get('/api/posts/:id/metrics', requireAuth, (req, res) => {
   }
 });
 
-router.post('/api/posts/:id/sync-metrics', requireAuth, async (req, res) => {
+router.post('/api/posts/:id/sync-metrics', requireAuth, requireRole(ROLES.OWNER, ROLES.ADMIN, ROLES.EDITOR), async (req, res) => {
   try {
     const id = parseInt(req.params.id, 10);
     const post = db.getPostById(id);
@@ -355,12 +360,16 @@ router.post('/api/posts/:id/sync-metrics', requireAuth, async (req, res) => {
 });
 
 // 7. Retry Failed Post
-router.post('/api/posts/:id/retry', requireAuth, enforceTenantScope, async (req, res) => {
+router.post('/api/posts/:id/retry', requireAuth, requireRole(ROLES.OWNER, ROLES.ADMIN, ROLES.EDITOR), enforceTenantScope, async (req, res) => {
   try {
     const id = parseInt(req.params.id, 10);
     const existing = db.getPostById(id);
     if (!existing) {
       return res.status(404).json({ success: false, error: 'Post not found' });
+    }
+
+    if (req.user.role !== ROLES.OWNER && existing.client_id !== req.user.client_id) {
+      return res.status(403).json({ success: false, error: 'Forbidden: Access to this post is denied' });
     }
 
     if (existing.status === 'completed') {

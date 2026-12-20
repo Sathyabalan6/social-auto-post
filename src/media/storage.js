@@ -145,9 +145,23 @@ async function uploadLocalFileToCloud(localFilePath, objectKey = null, contentTy
 /**
  * 4. Generates a signed, short-lived HMAC URL for local disk uploads
  */
+const MAX_SIGNED_URL_TTL_SEC = 7 * 24 * 60 * 60;
+
+function getMediaSigningSecret() {
+  const secret = process.env.ENCRYPTION_SECRET;
+  if (!secret || secret.trim().length < 16) {
+    throw new Error('ENCRYPTION_SECRET is required to sign local media URLs.');
+  }
+  return secret;
+}
+
 function generateSignedLocalMediaUrl(filename, expiresInSec = 900) {
-  const secret = process.env.ENCRYPTION_SECRET || 'socialpulse-local-media-signing-secret';
-  const expiresAt = Math.floor(Date.now() / 1000) + expiresInSec;
+  const secret = getMediaSigningSecret();
+  const requestedTtl = Number(expiresInSec);
+  const ttl = Number.isFinite(requestedTtl) && requestedTtl > 0
+    ? Math.min(MAX_SIGNED_URL_TTL_SEC, Math.floor(requestedTtl))
+    : 900;
+  const expiresAt = Math.floor(Date.now() / 1000) + ttl;
   const signature = crypto
     .createHmac('sha256', secret)
     .update(`${filename}:${expiresAt}`)
@@ -162,20 +176,38 @@ function generateSignedLocalMediaUrl(filename, expiresInSec = 900) {
  * Validates signed local media URL HMAC signature and TTL
  */
 function verifySignedLocalMediaUrl(filename, signature, expTimestamp) {
-  if (!filename || !signature || !expTimestamp) return false;
-  const nowSec = Math.floor(Date.now() / 1000);
-  if (parseInt(expTimestamp, 10) < nowSec) return false;
+  if (!filename || typeof filename !== 'string' || !signature || typeof signature !== 'string' || !expTimestamp) {
+    return false;
+  }
+  // Only basenames are ever signed/served; reject separators or traversal payloads.
+  if (path.basename(filename) !== filename) return false;
 
-  const secret = process.env.ENCRYPTION_SECRET || 'socialpulse-local-media-signing-secret';
+  const expStr = String(expTimestamp);
+  if (!/^\d+$/.test(expStr)) return false;
+  const exp = Number.parseInt(expStr, 10);
+  if (!Number.isSafeInteger(exp)) return false;
+
+  const nowSec = Math.floor(Date.now() / 1000);
+  if (exp < nowSec) return false;
+  if (exp > nowSec + MAX_SIGNED_URL_TTL_SEC + 60) return false;
+  if (!/^[a-f0-9]{32}$/i.test(signature)) return false;
+
+  let secret;
+  try {
+    secret = getMediaSigningSecret();
+  } catch {
+    return false;
+  }
+
   const expected = crypto
     .createHmac('sha256', secret)
-    .update(`${filename}:${expTimestamp}`)
+    .update(`${filename}:${expStr}`)
     .digest('hex')
     .slice(0, 32);
 
   try {
-    const bufSig = Buffer.from(signature);
-    const bufExp = Buffer.from(expected);
+    const bufSig = Buffer.from(signature, 'hex');
+    const bufExp = Buffer.from(expected, 'hex');
     if (bufSig.length !== bufExp.length) return false;
     return crypto.timingSafeEqual(bufSig, bufExp);
   } catch {

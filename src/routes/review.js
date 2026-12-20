@@ -5,7 +5,7 @@ const rateLimit = require('express-rate-limit');
 const db = require('../db');
 const { generateApprovalToken, validateApprovalToken } = require('../crypto');
 const { ROLES } = require('../auth');
-const { requireAuth, enforceTenantScope } = require('../middleware/auth');
+const { requireAuth, requireRole, enforceTenantScope } = require('../middleware/auth');
 
 const router = express.Router();
 
@@ -38,7 +38,7 @@ function escapeHtml(str) {
     .replace(/'/g, '&#39;');
 }
 
-router.post('/api/posts/:id/request-approval', requireAuth, enforceTenantScope, (req, res) => {
+router.post('/api/posts/:id/request-approval', requireAuth, requireRole(ROLES.OWNER, ROLES.ADMIN, ROLES.EDITOR), enforceTenantScope, (req, res) => {
   try {
     const postId = parseInt(req.params.id, 10);
     const post = db.getPostById(postId);
@@ -60,7 +60,32 @@ router.post('/api/posts/:id/request-approval', requireAuth, enforceTenantScope, 
   }
 });
 
+function sendMinimalReviewPage(res, status, title, heading, message) {
+  return res.status(status).send(`<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <meta name="robots" content="noindex, nofollow">
+  <title>${title}</title>
+  <style>
+    body { font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif; background: #09090b; color: #fafafa; margin: 0; padding: 20px; display: flex; justify-content: center; }
+    .card { background: #111113; border: 1px solid #27272a; border-radius: 8px; max-width: 520px; width: 100%; padding: 24px; text-align: center; }
+  </style>
+</head>
+<body>
+  <div class="card">
+    <h1>${heading}</h1>
+    <p>${message}</p>
+  </div>
+</body>
+</html>`);
+}
+
 router.get('/review/:id', (req, res) => {
+  res.setHeader('Cache-Control', 'no-store');
+  res.setHeader('X-Robots-Tag', 'noindex, nofollow');
+
   const postId = parseInt(req.params.id, 10);
   const token = req.query.token;
   const post = db.getPostById(postId);
@@ -70,22 +95,40 @@ router.get('/review/:id', (req, res) => {
   }
 
   const isValid = validateApprovalToken(token, post.approval_token_hash, post.token_expires_at);
-  const safeToken = (token || '').replace(/[^a-f0-9]/gi, '');
 
-  let badgeClass = 'badge-expired';
-  let badgeText = 'Link Expired';
-  if (post.workflow_state === 'APPROVED') {
-    badgeClass = 'badge-approved';
-    badgeText = 'Approved';
-  } else if (isValid) {
-    badgeClass = 'badge-pending';
-    badgeText = 'Pending Review';
+  // Post content is only ever rendered for a valid, unconsumed, unexpired token.
+  if (!isValid) {
+    if (post.workflow_state === 'APPROVED') {
+      return sendMinimalReviewPage(
+        res,
+        200,
+        'Post Approved',
+        'Approved',
+        'This post has been approved and scheduled.'
+      );
+    }
+    return sendMinimalReviewPage(
+      res,
+      403,
+      'Review Link Expired',
+      'Link Expired',
+      'This review link is invalid, expired, or has already been used.'
+    );
   }
 
-  let footerMsg = 'This review link is invalid or has expired.';
   if (post.workflow_state === 'APPROVED') {
-    footerMsg = '✓ This post has been approved and scheduled.';
+    return sendMinimalReviewPage(
+      res,
+      200,
+      'Post Approved',
+      'Approved',
+      'This post has been approved and scheduled.'
+    );
   }
+
+  const safeToken = String(token).replace(/[^a-f0-9]/gi, '');
+  const badgeClass = 'badge-pending';
+  const badgeText = 'Pending Review';
 
   const firstCommentHtml = post.first_comment
     ? `<div style="font-size: 12px; color: #22c55e; margin-bottom: 12px;"><strong>First Comment (Outbound Link):</strong> ${escapeHtml(post.first_comment)}</div>`
@@ -95,10 +138,7 @@ router.get('/review/:id', (req, res) => {
     ? `<div style="font-size: 12px; color: #a1a1aa; margin-bottom: 14px;">📎 Attachment: ${escapeHtml(post.media_filename)}</div>`
     : '';
 
-  let actionControlsHtml = `<div style="text-align: center; color: #a1a1aa; font-size: 13px; margin-top: 20px;">${escapeHtml(footerMsg)}</div>`;
-
-  if (isValid && post.workflow_state !== 'APPROVED') {
-    actionControlsHtml = `
+  const actionControlsHtml = `
       <div class="btn-group">
         <button class="btn btn-approve" id="btn-approve">Approve & Schedule</button>
         <button class="btn btn-reject" id="btn-reject">Request Revisions</button>
@@ -134,7 +174,6 @@ router.get('/review/:id', (req, res) => {
         };
       </script>
     `;
-  }
 
   const template = reviewTemplate || fs.readFileSync(reviewTemplatePath, 'utf8');
   const rendered = template

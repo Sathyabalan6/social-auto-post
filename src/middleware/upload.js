@@ -9,12 +9,26 @@ if (!fs.existsSync(uploadDir)) {
   fs.mkdirSync(uploadDir, { recursive: true });
 }
 
-// Allowed safe extensions
-const ALLOWED_MIME_TYPES = new Set([
-  'video/mp4', 'video/quicktime', 'video/x-msvideo',
-  'image/jpeg', 'image/png', 'image/webp', 'image/gif',
-  'application/pdf'
+// Allowed safe extensions mapped to their canonical MIME type.
+// Both fields must agree: an attacker cannot upload an .html/.svg file claiming video/mp4,
+// nor a .mp4 file containing HTML/JS bytes with a non-video MIME type.
+const EXTENSION_MIME_MAP = new Map([
+  ['.mp4', 'video/mp4'],
+  ['.mov', 'video/quicktime'],
+  ['.avi', 'video/x-msvideo'],
+  ['.jpg', 'image/jpeg'],
+  ['.jpeg', 'image/jpeg'],
+  ['.png', 'image/png'],
+  ['.webp', 'image/webp'],
+  ['.gif', 'image/gif'],
+  ['.pdf', 'application/pdf']
 ]);
+
+function isAllowedUpload(originalName, mimetype) {
+  const ext = path.extname(String(originalName || '')).toLowerCase();
+  const expectedMime = EXTENSION_MIME_MAP.get(ext);
+  return Boolean(expectedMime && mimetype === expectedMime);
+}
 
 // Multer storage with cryptographically unguessable UUID filenames
 const storage = multer.diskStorage({
@@ -30,10 +44,10 @@ const upload = multer({
   storage,
   limits: { fileSize: 500 * 1024 * 1024 }, // 500MB max
   fileFilter: (_req, file, cb) => {
-    if (ALLOWED_MIME_TYPES.has(file.mimetype)) {
+    if (isAllowedUpload(file.originalname, file.mimetype)) {
       cb(null, true);
     } else {
-      cb(new Error(`File type ${file.mimetype} is not allowed. Only video, image, or PDF files are permitted.`));
+      cb(new Error('File type is not allowed. Only video (MP4/MOV/AVI), image (JPG/PNG/WEBP/GIF), or PDF files with matching extensions are permitted.'));
     }
   }
 });
@@ -53,5 +67,6 @@ const uploadFields = upload.fields([
 module.exports = {
   uploadDir,
   upload,
-  uploadFields
+  uploadFields,
+  isAllowedUpload
 };

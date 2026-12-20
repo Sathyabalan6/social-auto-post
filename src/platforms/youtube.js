@@ -3,39 +3,45 @@ const crypto = require('node:crypto');
 const { google } = require('googleapis');
 const db = require('../db');
 
-function generateOAuthState(clientId = '1') {
-  const secret = process.env.ENCRYPTION_SECRET || 'socialpulse-oauth-state-secret';
-  const timestamp = Date.now();
-  const raw = `${clientId}:${timestamp}`;
-  const sig = crypto.createHmac('sha256', secret).update(raw).digest('hex').slice(0, 16);
-  return `${raw}:${sig}`;
+const OAUTH_STATE_TTL_MS = 10 * 60 * 1000;
+
+function hashOAuthState(stateParam) {
+  return crypto.createHash('sha256').update(String(stateParam)).digest('hex');
+}
+
+function generateOAuthState(clientId = '1', userId = null) {
+  const parsedClientId = Number.parseInt(clientId, 10);
+  const rawState = crypto.randomBytes(32).toString('hex');
+  const expiresAt = Date.now() + OAUTH_STATE_TTL_MS;
+  db.createOAuthState(
+    hashOAuthState(rawState),
+    Number.isInteger(parsedClientId) && parsedClientId > 0 ? parsedClientId : 1,
+    userId ?? null,
+    expiresAt
+  );
+  return rawState;
+}
+
+function inspectOAuthState(stateParam, consume = false) {
+  // Only 256-bit hex state values issued above are accepted. Legacy integer
+  // parameters and attacker-chosen client IDs are rejected outright.
+  if (!stateParam || typeof stateParam !== 'string' || !/^[a-f0-9]{64}$/i.test(stateParam)) {
+    return { valid: false, clientId: null, userId: null };
+  }
+  const stateHash = hashOAuthState(stateParam);
+  const row = consume
+    ? db.consumeOAuthState(stateHash, Date.now())
+    : db.getOAuthState(stateHash, Date.now());
+  if (!row) return { valid: false, clientId: null, userId: null };
+  return { valid: true, clientId: row.client_id, userId: row.user_id };
 }
 
 function verifyOAuthState(stateParam) {
-  if (!stateParam) return { valid: false, clientId: 1 };
-  const parts = stateParam.split(':');
-  if (parts.length !== 3) {
-    // Backward compatibility for integer state
-    const parsed = parseInt(stateParam, 10);
-    return { valid: !isNaN(parsed), clientId: parsed || 1 };
-  }
+  return inspectOAuthState(stateParam, false);
+}
 
-  const [clientId, timestamp, sig] = parts;
-  const time = parseInt(timestamp, 10);
-  if (isNaN(time) || Date.now() - time > 30 * 60 * 1000) {
-    return { valid: false, clientId: parseInt(clientId, 10) || 1 };
-  }
-
-  const secret = process.env.ENCRYPTION_SECRET || 'socialpulse-oauth-state-secret';
-  const raw = `${clientId}:${timestamp}`;
-  const expectedSig = crypto.createHmac('sha256', secret).update(raw).digest('hex').slice(0, 16);
-
-  try {
-    const isValid = crypto.timingSafeEqual(Buffer.from(sig), Buffer.from(expectedSig));
-    return { valid: isValid, clientId: parseInt(clientId, 10) || 1 };
-  } catch {
-    return { valid: false, clientId: parseInt(clientId, 10) || 1 };
-  }
+function consumeOAuthState(stateParam) {
+  return inspectOAuthState(stateParam, true);
 }
 
 function getOAuth2Client() {
@@ -53,16 +59,13 @@ function getOAuth2Client() {
 function getStoredTokens(clientId = null) {
   // Enforce strict client isolation: query client's specific account
   if (clientId) {
-    const clientAccounts = db.getAccountsByClient(clientId);
-    const ytAccount = clientAccounts.find((a) => a.platform === 'youtube');
-    if (ytAccount && ytAccount.tokens) {
-      return ytAccount.tokens;
-    }
-    // Return null if this specific client has not connected YouTube
-    return null;
+    const ytAccounts = db.getAccountsByClient(clientId)
+      .filter((a) => String(a.platform).toLowerCase() === 'youtube');
+    const ytAccount = ytAccounts[ytAccounts.length - 1];
+    return ytAccount?.tokens || null;
   }
 
-  // Fallback only if no client is specified at all
+  // Fallback only if no client is specified at all (legacy unscoped storage)
   const tokensJson = db.getSetting('youtube_tokens');
   if (tokensJson) {
     try {
@@ -75,16 +78,23 @@ function getStoredTokens(clientId = null) {
 }
 
 function saveTokens(tokens, clientId = null, accountName = 'YouTube Channel') {
-  // 1. Save globally in encrypted settings
-  db.setSetting('youtube_tokens', tokens, true);
-
-  // 2. Save linked to client account if clientId provided
   if (clientId) {
-    db.saveAccountTokens(clientId, 'youtube', accountName, '@channel', '', tokens);
+    const existing = getStoredTokens(clientId) || {};
+    const merged = { ...existing, ...tokens };
+    if (!merged.refresh_token && existing.refresh_token) merged.refresh_token = existing.refresh_token;
+
+    // Refresh in place: never duplicate rows and never overwrite channel metadata.
+    if (!db.updateAccountTokens(clientId, 'youtube', merged)) {
+      db.saveAccountTokens(clientId, 'youtube', accountName, '@channel', '', merged);
+    }
+    return;
   }
+
+  // Legacy unscoped storage only when caller explicitly omits client scope.
+  db.setSetting('youtube_tokens', tokens, true);
 }
 
-function getAuthUrl(clientId = null) {
+function getAuthUrl(clientId = null, userId = null) {
   const oauth2Client = getOAuth2Client();
   const scopes = [
     'https://www.googleapis.com/auth/youtube.upload',
@@ -95,15 +105,23 @@ function getAuthUrl(clientId = null) {
     access_type: 'offline',
     scope: scopes,
     prompt: 'consent',
-    state: generateOAuthState(clientId || '1')
+    state: generateOAuthState(clientId || '1', userId)
   });
 }
 
 async function handleAuthCallback(code, stateParam = null) {
+  // Consume the one-time state before exchanging the authorization code so a
+  // leaked callback URL cannot be replayed.
+  const consumedState = consumeOAuthState(stateParam);
+  if (!consumedState.valid) {
+    const stateErr = new Error('Invalid or expired OAuth state parameter');
+    stateErr.statusCode = 403;
+    throw stateErr;
+  }
+
   const oauth2Client = getOAuth2Client();
   const { tokens } = await oauth2Client.getToken(code);
-  const { clientId } = verifyOAuthState(stateParam);
-  saveTokens(tokens, clientId, 'YouTube Channel');
+  saveTokens(tokens, consumedState.clientId, 'YouTube Channel');
   return tokens;
 }
 

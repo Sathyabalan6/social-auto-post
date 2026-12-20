@@ -11,18 +11,38 @@ export function registerWorkspaceChangeHandler(fn) {
   onWorkspaceChanged = fn;
 }
 
+async function startYoutubeOAuth(clientId) {
+  try {
+    const data = await api.get(`/api/auth/youtube/url?clientId=${encodeURIComponent(clientId)}`);
+    if (!data?.success || !data.url) {
+      throw new Error(data?.error || 'OAuth endpoint did not return an authorization URL');
+    }
+    const authUrl = new URL(data.url);
+    if (authUrl.origin !== 'https://accounts.google.com') {
+      throw new Error('Unexpected OAuth authorization URL');
+    }
+    window.location.assign(authUrl.href);
+  } catch (err) {
+    showToast(`Unable to start YouTube OAuth: ${err.message}`, 'error');
+  }
+}
+
 export function openChannelModal(clientId, clientName) {
   const modal = document.getElementById('add-channel-modal');
-  const title = document.getElementById('modal-client-name-title');
+  const title = document.getElementById('modal-client-title') || document.getElementById('modal-client-name-title');
   const idInput = document.getElementById('modal-client-id');
-  const oauthBtn = document.getElementById('btn-oauth-youtube');
+  const oauthBtn = document.getElementById('modal-yt-oauth-btn') || document.getElementById('btn-oauth-youtube');
 
   if (!modal) return;
 
   idInput.value = clientId;
-  title.textContent = `Connect Channel — ${clientName}`;
+  if (title) title.textContent = `Connect Channel — ${clientName}`;
   if (oauthBtn) {
-    oauthBtn.href = `/auth/youtube?clientId=${clientId}`;
+    oauthBtn.href = '#';
+    oauthBtn.onclick = (event) => {
+      event.preventDefault();
+      startYoutubeOAuth(clientId);
+    };
   }
 
   const accInput = document.getElementById('modal-account-name');

@@ -10,7 +10,10 @@ const registerSchema = z.object({
   password: z.string().min(8, { message: 'Password must be at least 8 characters' }).max(128),
   name: z.string().min(1, { message: 'Name is required' }).max(100),
   role: z.enum(['OWNER', 'ADMIN', 'EDITOR', 'VIEWER']).default('EDITOR'),
-  client_id: z.number().int().positive().default(1)
+  // Omitted client_id defaults to the caller's own tenant inside the route handler.
+  // It must not default to client 1 here, otherwise ADMINs of other tenants would be
+  // pushed into a cross-tenant request that tenant middleware then rejects.
+  client_id: z.number().int().positive().optional()
 });
 
 const createClientSchema = z.object({

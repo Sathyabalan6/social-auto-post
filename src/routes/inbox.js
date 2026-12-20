@@ -1,7 +1,7 @@
 const express = require('express');
 const db = require('../db');
 const { ROLES } = require('../auth');
-const { requireAuth, enforceTenantScope } = require('../middleware/auth');
+const { requireAuth, requireRole, enforceTenantScope } = require('../middleware/auth');
 const { validateBody } = require('../middleware/validate');
 const { replyInboxSchema } = require('../validation/schemas');
 const { syncInboundComments, replyToEngagementTask } = require('../platforms');
@@ -20,7 +20,7 @@ router.get('/api/clients/:id/inbox', requireAuth, enforceTenantScope, (req, res)
   }
 });
 
-router.post('/api/inbox/:id/reply', requireAuth, validateBody(replyInboxSchema), async (req, res) => {
+router.post('/api/inbox/:id/reply', requireAuth, requireRole(ROLES.OWNER, ROLES.ADMIN, ROLES.EDITOR), validateBody(replyInboxSchema), async (req, res) => {
   try {
     const taskId = parseInt(req.params.id, 10);
     const { reply_text, client_id } = req.body;
@@ -48,7 +48,7 @@ router.post('/api/inbox/:id/reply', requireAuth, validateBody(replyInboxSchema),
   }
 });
 
-router.post('/api/inbox/sync', requireAuth, enforceTenantScope, async (req, res) => {
+router.post('/api/inbox/sync', requireAuth, requireRole(ROLES.OWNER, ROLES.ADMIN, ROLES.EDITOR), enforceTenantScope, async (req, res) => {
   try {
     const clientId = req.user.role === ROLES.OWNER && req.body.client_id
       ? parseInt(req.body.client_id, 10)
@@ -60,7 +60,7 @@ router.post('/api/inbox/sync', requireAuth, enforceTenantScope, async (req, res)
   }
 });
 
-router.delete('/api/inbox/:id', requireAuth, (req, res) => {
+router.delete('/api/inbox/:id', requireAuth, requireRole(ROLES.OWNER, ROLES.ADMIN, ROLES.EDITOR), (req, res) => {
   try {
     const taskId = parseInt(req.params.id, 10);
     const task = db.getEngagementTaskById(taskId);

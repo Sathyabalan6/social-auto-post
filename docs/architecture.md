@@ -44,7 +44,7 @@
 │ SQLite Engine │  │ Media & Transcoding   │  │ Background Scheduler Daemon        │
 │ (`node:sqlite`│  │ Engine (`transcoder`) │  │ (`scheduler.js`)                   │
 │   WAL Mode)   │  │ • FFprobe Metadata    │  │ • 60-second polling interval       │
-│ • clients     │  │ • 16:9 -> 9:16 Blur   │  │ • 45s atomic lease locks           │
+│ • clients     │  │ • 16:9 -> 9:16 Blur   │  │ • 5-minute job leases + heartbeat  │
 │ • accounts    │  │ • Video Poster Frames │  │ • Automated 24h media GC           │
 │ • posts       │  └───────────────────────┘  └─────────────────┬──────────────────┘
 │ • settings    │                                               │
@@ -85,9 +85,12 @@ SocialPulse utilizes Node.js 24's native `node:sqlite` synchronous database engi
 PRAGMA journal_mode = WAL;
 PRAGMA synchronous = NORMAL;
 PRAGMA busy_timeout = 5000;
+PRAGMA foreign_keys = ON;
 ```
 - **WAL Mode (Write-Ahead Logging):** Enables concurrent readers without blocking active writers.
 - **Busy Timeout (5000ms):** Automatically queues and retries transactions under high concurrency rather than failing with `SQLITE_BUSY`.
+- **Foreign Keys:** Enforced per connection so post metric snapshots, queue rules, users, and OAuth states are removed when their owning rows are deleted.
+- **Transactional Erasure:** Client deletion and GDPR erasure run in `BEGIN IMMEDIATE` transactions that remove all tenant rows, idempotency keys, stored settings, and local media files only after commit.
 
 ### 3.2. Atomic Job Leasing Algorithm
 The background scheduler (`src/scheduler.js`) claims due jobs atomically to eliminate race conditions:
@@ -98,9 +101,12 @@ SET status = 'claimed',
     locked_until = ?, 
     attempts = attempts + 1,
     updated_at = ?
-WHERE id = ? AND (status = 'scheduled' OR (status = 'claimed' AND locked_until < ?))
+WHERE id = ? AND (
+    status = 'scheduled'
+    OR (status = 'claimed' AND worker_id = ? AND locked_until < ?)
+)
 ```
-If multiple worker threads or cluster instances execute simultaneously, only one worker receives a non-zero `changes` count. If a worker process crashes mid-dispatch, the lease expires after 45 seconds, allowing another worker to re-claim the post.
+If multiple worker threads or cluster instances execute simultaneously, only one worker receives a non-zero `changes` count. Leases default to 5 minutes (`SCHEDULER_LEASE_MS`, minimum 60 seconds) and are renewed by a heartbeat while dispatch is active. Claim, lease extension, and completion are worker-checked so a stalled worker cannot finalize a job that was reclaimed elsewhere. If a worker process crashes mid-dispatch, the lease expires and another worker may re-claim the post. Background checks are single-flight per process, failed claims release cleanly, and shutdown stops new claims while waiting briefly for active work.
 
 ### 3.3. Security & Encrypted Credential Vault (SPV2)
 - Social account tokens and secrets are encrypted at rest using **AES-256-GCM Envelope Encryption (SPV2)**.
@@ -108,7 +114,10 @@ If multiple worker threads or cluster instances execute simultaneously, only one
 - Envelope format: `[SPV2 (4B)][SALT (16B)][IV (12B)][AUTHTAG (16B)][CIPHERTEXT]`.
 - Authenticated decryption verifies the GCM 128-bit authentication tag to prevent ciphertext tampering.
 - User passwords are securely hashed using native `scrypt` with 16-byte random salts and verified via `crypto.timingSafeEqual()`.
-- Four-tier Role-Based Access Control (`OWNER`, `ADMIN`, `EDITOR`, `VIEWER`) and Anti-IDOR middleware strictly isolate client workspaces.
+- Four-tier Role-Based Access Control (`OWNER`, `ADMIN`, `EDITOR`, `VIEWER`) and Anti-IDOR middleware strictly isolate client workspaces. All content/inbox/media/queue mutations require `OWNER`, `ADMIN`, or `EDITOR`; `VIEWER` is read-only. Account credentials and user registration are restricted to `OWNER`/`ADMIN`, and only `OWNER` can mint `OWNER` accounts or erase workspaces.
+- Account list endpoints return only safe metadata (`has_tokens`) and never decrypted or encrypted credential blobs.
+- All signed local media URLs require `ENCRYPTION_SECRET` with no hard-coded fallback, are bound to a basename and expiry timestamp, use constant-time HMAC verification, and enforce a maximum 7-day TTL.
+- Uploads require an allowlisted extension and matching canonical MIME type; execution-capable formats such as HTML and SVG are rejected.
 
 ### 3.4. Dual-Mode Persistence & PostgreSQL Row-Level Security (RLS)
 In enterprise production deployments, SocialPulse connects to PostgreSQL (`DATABASE_URL`):
@@ -139,7 +148,7 @@ SocialPulse employs a **Two-Stage Unified Dispatch Pipeline** in `src/platforms/
 - **Stage 2 (Automated First-Comment Decoupled Loop):** When external links or secondary calls-to-action are specified in `first_comment`, the system waits 5 seconds for primary feed indexing, then automatically posts the link as a native comment or threaded reply.
 
 ### 4.1. YouTube Data API v3 (`src/platforms/youtube.js`)
-- **Authentication:** Google OAuth2 with offline refresh token persistence.
+- **Authentication:** Google OAuth2 with offline refresh token persistence. OAuth start (`/auth/youtube` or authenticated JSON `/api/auth/youtube/url`) is restricted to `OWNER`/`ADMIN` within their workspace. The server issues a 256-bit random `state`, stores only its SHA-256 hash in `oauth_states` with a 10-minute TTL, and consumes it atomically on callback; legacy integer states and fallback HMAC state secrets are rejected. Token refresh merges and updates the existing client account in place so refresh tokens are preserved and duplicate rows are not created.
 - **Proactive Token Refresh:** If token expiry is within a 5-minute window (`T-300s`), the adapter proactively refreshes the access token prior to initiating long video stream uploads.
 - **Upload Protocol:** Direct streaming multipart upload to `youtube.videos.insert` with configurable privacy (`public`, `unlisted`, `private`).
 - **Audience Category Taxonomy:** Injects `snippet.categoryId` (e.g. `28` for Science & Technology, `27` for Education) to route the video into the optimal algorithmic audience cluster.
@@ -192,9 +201,9 @@ To prevent horizontal videos from being pillar-boxed with ugly black bars on Tik
 3. **Composite:** Centers foreground video on top of the blurred ambient background.
 
 ### 5.3. Media Lifecycle & Garbage Collection
-- Incoming media uploads are temporarily stored in `/uploads`.
+- Incoming media uploads are stored in `/uploads`, outside the public web root. `/uploads` requests require active authentication or a valid HMAC-signed URL, and uploads must pass the extension + MIME allowlist.
 - A background garbage collection cycle runs every 10 minutes in `src/scheduler.js`.
-- Any media associated with posts completed over 24 hours ago is automatically unlinked from the filesystem to prevent disk exhaustion.
+- Any media associated with posts completed over 24 hours ago (master media, platform overrides, thumbnails, LinkedIn documents) is automatically unlinked from the filesystem to prevent disk exhaustion. Post deletion and client erasure also remove associated files. File cleanup is restricted to paths inside the application `uploads` directory.
 
 ---
 
@@ -233,6 +242,7 @@ For agency workflows, SocialPulse decouples client approvals from user authentic
 2. **Hash Persistence:** Derives HMAC-SHA256 using `ENCRYPTION_SECRET` and stores only the resulting hash in `posts.approval_token_hash` alongside a 72-hour `token_expires_at` timestamp.
 3. **Timing-Safe Verification:** Upon client approval request, validates the raw token against the stored hash using `crypto.timingSafeEqual()` to eliminate side-channel timing attacks.
 4. **Nonce Nullification:** Upon approval, sets `workflow_state = 'APPROVED'` and immediately nullifies `approval_token_hash`, preventing link reuse.
+5. **No Content on Invalid Links:** `GET /review/:id` sets `Cache-Control: no-store` and `X-Robots-Tag: noindex, nofollow`. Missing, expired, forged, or consumed tokens receive `403` with a minimal "Link Expired" page and never render post content or action controls. Approved links return only a minimal "Approved" confirmation shell without post content or scripts. Only a valid pending token renders the review template and approval/rejection controls.
 
 ---
 
@@ -274,7 +284,8 @@ Rather than constructing brittle bi-directional chat trees that fail under socia
 ## 12. Verification & Test Evidence
 
 - **Unit/Integration Tests:**
-  - Automated CI test suite (`npm test`) validating 7 foundational subsystems with 100% pass rate.
+  - Automated CI test suite (`npm test`) validating crypto vault, compiler, queue slots, database invariants, metrics cascades, inbox duplicate handling, auth/RBAC, tenant isolation, OAuth state, review-link suppression, upload allowlists, signed media URLs, account redaction/upsert, and GDPR erasure with 100% pass rate.
+  - GitHub Actions validates JavaScript syntax for every `.js` file under `src`, `test`, and `public/js` before running the test suite.
   - X API v2: Dispatched live request verified by Twitter servers (HTTP 401 response on synthetic auth).
   - LinkedIn REST API: Dispatched live request verified by LinkedIn servers (`65600 INVALID_ACCESS_TOKEN`).
   - Transcoding Engine: Successfully synthesized test video and transcoded on dedicated worker thread without blocking event loop.

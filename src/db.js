@@ -1,10 +1,38 @@
 const { DatabaseSync } = require('node:sqlite');
+const fs = require('node:fs');
 const path = require('node:path');
 const { encrypt, decrypt } = require('./crypto');
 const logger = require('./logger');
 
 const dbPath = process.env.SQLITE_PATH || path.join(__dirname, '..', 'posts.sqlite');
 const db = new DatabaseSync(dbPath);
+const uploadsDir = path.resolve(__dirname, '..', 'uploads');
+
+function safeUnlinkUpload(filePath) {
+  if (!filePath || typeof filePath !== 'string') return;
+  try {
+    const resolved = path.resolve(filePath);
+    if (!resolved.startsWith(uploadsDir + path.sep)) return;
+    if (fs.existsSync(resolved)) fs.unlinkSync(resolved);
+  } catch {
+    // Best-effort media cleanup; database deletion must still succeed.
+  }
+}
+
+function collectPostMediaPaths(post) {
+  const paths = [];
+  if (!post) return paths;
+  if (post.media_path) paths.push(post.media_path);
+  if (post.youtube_custom_thumb_path) paths.push(post.youtube_custom_thumb_path);
+  if (post.linkedin_doc_path) paths.push(post.linkedin_doc_path);
+  const overrides = typeof post.media_overrides === 'string'
+    ? safeJsonParse(post.media_overrides, {})
+    : (post.media_overrides || {});
+  for (const override of Object.values(overrides)) {
+    if (override && override.path) paths.push(override.path);
+  }
+  return paths;
+}
 
 // Enterprise SQLite High-Concurrency Configuration
 try {
@@ -12,6 +40,7 @@ try {
     PRAGMA journal_mode = WAL;
     PRAGMA synchronous = NORMAL;
     PRAGMA busy_timeout = 5000;
+    PRAGMA foreign_keys = ON;
   `);
 } catch (e) {
   logger.warn({ err: e.message }, '[DB] Pragma initialization warning');
@@ -166,6 +195,15 @@ db.exec(`
     token_hash TEXT PRIMARY KEY,
     expires_at INTEGER NOT NULL,
     created_at TEXT NOT NULL
+  );
+
+  CREATE TABLE IF NOT EXISTS oauth_states (
+    state_hash TEXT PRIMARY KEY,
+    client_id INTEGER NOT NULL,
+    user_id INTEGER,
+    expires_at INTEGER NOT NULL,
+    created_at TEXT NOT NULL,
+    FOREIGN KEY(client_id) REFERENCES clients(id) ON DELETE CASCADE
   );
 `);
 
@@ -328,8 +366,11 @@ const stmtGetByClient = db.prepare(`
 `);
 
 const stmtGetById = db.prepare(`SELECT * FROM posts WHERE id = ?`);
-const stmtUpdateStatus = db.prepare(`UPDATE posts SET status = ?, updated_at = ?, results = ?, error_summary = ? WHERE id = ?`);
-const stmtUpdateSchedule = db.prepare(`UPDATE posts SET scheduled_at = ?, status = ?, updated_at = ? WHERE id = ?`);
+const stmtUpdateStatus = db.prepare(`UPDATE posts SET status = ?, updated_at = ?, results = ?, error_summary = ?, worker_id = NULL, locked_until = 0 WHERE id = ?`);
+const stmtUpdateStatusByWorker = db.prepare(`UPDATE posts SET status = ?, updated_at = ?, results = ?, error_summary = ?, worker_id = NULL, locked_until = 0 WHERE id = ? AND worker_id = ?`);
+const stmtUpdateSchedule = db.prepare(`UPDATE posts SET scheduled_at = ?, status = ?, updated_at = ?, worker_id = NULL, locked_until = 0 WHERE id = ?`);
+const stmtUpdateScheduleByWorker = db.prepare(`UPDATE posts SET scheduled_at = ?, status = ?, updated_at = ?, worker_id = NULL, locked_until = 0 WHERE id = ? AND worker_id = ?`);
+const stmtExtendJobLease = db.prepare(`UPDATE posts SET locked_until = ?, updated_at = ? WHERE id = ? AND worker_id = ? AND status = 'claimed'`);
 const stmtDelete = db.prepare(`DELETE FROM posts WHERE id = ?`);
 
 // Clients Statements
@@ -338,12 +379,20 @@ const stmtInsertClient = db.prepare(`INSERT INTO clients (name, color_code, crea
 const stmtDeleteClient = db.prepare(`DELETE FROM clients WHERE id = ?`);
 
 // Social Accounts Statements
-const stmtGetAccountsByClient = db.prepare(`SELECT * FROM social_accounts WHERE client_id = ? AND is_active = 1`);
-const stmtGetAllAccounts = db.prepare(`SELECT a.*, c.name as client_name FROM social_accounts a JOIN clients c ON a.client_id = c.id WHERE a.is_active = 1`);
-const stmtUpsertAccount = db.prepare(`
+const stmtGetAccountsByClient = db.prepare(`SELECT * FROM social_accounts WHERE client_id = ? AND is_active = 1 ORDER BY id ASC`);
+const stmtGetAllAccounts = db.prepare(`SELECT a.*, c.name as client_name FROM social_accounts a JOIN clients c ON a.client_id = c.id WHERE a.is_active = 1 ORDER BY a.id ASC`);
+const stmtGetAccountByClientPlatform = db.prepare(`SELECT * FROM social_accounts WHERE client_id = ? AND platform = ? AND is_active = 1 ORDER BY id DESC LIMIT 1`);
+const stmtGetAccountById = db.prepare(`SELECT id, client_id, platform, account_name FROM social_accounts WHERE id = ? AND is_active = 1`);
+const stmtInsertAccount = db.prepare(`
   INSERT INTO social_accounts (client_id, platform, account_name, account_handle, avatar_url, encrypted_tokens, is_active, created_at)
   VALUES (?, ?, ?, ?, ?, ?, 1, ?)
 `);
+const stmtUpdateAccount = db.prepare(`
+  UPDATE social_accounts
+  SET account_name = ?, account_handle = ?, avatar_url = ?, encrypted_tokens = ?, is_active = 1
+  WHERE id = ?
+`);
+const stmtUpdateAccountTokens = db.prepare(`UPDATE social_accounts SET encrypted_tokens = ? WHERE id = ?`);
 const stmtDeleteAccount = db.prepare(`DELETE FROM social_accounts WHERE id = ?`);
 
 const stmtGetSetting = db.prepare(`SELECT value, encrypted FROM settings WHERE key = ?`);
@@ -351,6 +400,7 @@ const stmtSetSetting = db.prepare(`INSERT INTO settings (key, value, encrypted) 
 
 // Queue Rules Statements
 const stmtGetQueueRules = db.prepare(`SELECT * FROM queue_rules WHERE client_id = ? ORDER BY iso_weekday ASC, local_time ASC`);
+const stmtGetQueueRuleById = db.prepare(`SELECT * FROM queue_rules WHERE id = ?`);
 const stmtInsertQueueRule = db.prepare(`INSERT INTO queue_rules (client_id, timezone, iso_weekday, local_time, created_at) VALUES (?, ?, ?, ?, ?)`);
 const stmtDeleteQueueRule = db.prepare(`DELETE FROM queue_rules WHERE id = ?`);
 const stmtGetPendingScheduledPosts = db.prepare(`SELECT id, scheduled_at FROM posts WHERE client_id = ? AND status = 'scheduled' ORDER BY scheduled_at ASC`);
@@ -495,6 +545,15 @@ const stmtInsertRevokedToken = db.prepare(`
 const stmtIsTokenRevoked = db.prepare(`SELECT 1 FROM revoked_tokens WHERE token_hash = ? AND expires_at > ?`);
 const stmtCleanRevokedTokens = db.prepare(`DELETE FROM revoked_tokens WHERE expires_at <= ?`);
 
+// OAuth State Statements (server-side one-time state store)
+const stmtInsertOAuthState = db.prepare(`
+  INSERT INTO oauth_states (state_hash, client_id, user_id, expires_at, created_at)
+  VALUES (?, ?, ?, ?, ?)
+`);
+const stmtGetOAuthState = db.prepare(`SELECT * FROM oauth_states WHERE state_hash = ? AND expires_at > ?`);
+const stmtDeleteOAuthState = db.prepare(`DELETE FROM oauth_states WHERE state_hash = ?`);
+const stmtCleanExpiredOAuthStates = db.prepare(`DELETE FROM oauth_states WHERE expires_at <= ?`);
+
 // Seed default Admin user if none exists
 try {
   const userCount = stmtCountUsers.get()?.count || 0;
@@ -577,7 +636,7 @@ module.exports = {
       latest_metrics: latestMetrics
     };
   },
-  claimNextJob: (workerId, leaseDurationMs = 30000) => {
+  claimNextJob: (workerId, leaseDurationMs = 300000) => {
     const nowMs = Date.now();
     const nowIso = new Date(nowMs).toISOString();
     const lockedUntil = nowMs + leaseDurationMs;
@@ -615,14 +674,25 @@ module.exports = {
       results: safeJsonParse(job.results, {})
     };
   },
-  updatePostStatus: (id, status, results = {}, errorSummary = '') => {
+  updatePostStatus: (id, status, results = {}, errorSummary = '', expectedWorkerId = null) => {
     const now = new Date().toISOString();
-    stmtUpdateStatus.run(status, now, JSON.stringify(results), errorSummary, id);
+    const serializedResults = JSON.stringify(results);
+    const result = expectedWorkerId
+      ? stmtUpdateStatusByWorker.run(status, now, serializedResults, errorSummary, id, expectedWorkerId)
+      : stmtUpdateStatus.run(status, now, serializedResults, errorSummary, id);
+    return result.changes > 0;
   },
-  updatePostSchedule: (id, scheduledAt, status = 'scheduled') => {
+  updatePostSchedule: (id, scheduledAt, status = 'scheduled', expectedWorkerId = null) => {
     const now = new Date().toISOString();
-    stmtUpdateSchedule.run(scheduledAt, status, now, id);
-    return true;
+    const result = expectedWorkerId
+      ? stmtUpdateScheduleByWorker.run(scheduledAt, status, now, id, expectedWorkerId)
+      : stmtUpdateSchedule.run(scheduledAt, status, now, id);
+    return result.changes > 0;
+  },
+  extendJobLease: (id, expectedWorkerId, leaseDurationMs = 300000) => {
+    const nowMs = Date.now();
+    const result = stmtExtendJobLease.run(nowMs + leaseDurationMs, new Date(nowMs).toISOString(), id, expectedWorkerId);
+    return result.changes > 0;
   },
   updatePostContent: (id, updatedFields) => {
     const now = new Date().toISOString();
@@ -699,7 +769,16 @@ module.exports = {
     return true;
   },
   deletePost: (id) => {
-    stmtDelete.run(id);
+    const existing = stmtGetById.get(id);
+    if (!existing) return false;
+    const mediaPaths = collectPostMediaPaths({
+      ...existing,
+      media_overrides: safeJsonParse(existing.media_overrides, {})
+    });
+    const result = stmtDelete.run(id);
+    db.prepare('DELETE FROM idempotency_keys WHERE post_id = ?').run(id);
+    for (const mediaPath of mediaPaths) safeUnlinkUpload(mediaPath);
+    return result.changes > 0;
   },
   // Clients API
   getClients: () => stmtGetClients.all(),
@@ -708,7 +787,34 @@ module.exports = {
     const res = stmtInsertClient.run(name, color, now);
     return { id: res.lastInsertRowid, name, color_code: color, created_at: now };
   },
-  deleteClient: (id) => stmtDeleteClient.run(id),
+  deleteClient: (id) => {
+    const posts = db.prepare('SELECT * FROM posts WHERE client_id = ?').all(id);
+    const mediaPaths = posts.flatMap((p) => collectPostMediaPaths({
+      ...p,
+      media_overrides: safeJsonParse(p.media_overrides, {})
+    }));
+    db.exec('BEGIN IMMEDIATE');
+    try {
+      db.prepare('DELETE FROM idempotency_keys WHERE post_id IN (SELECT id FROM posts WHERE client_id = ?)').run(id);
+      db.prepare('DELETE FROM post_metrics_snapshots WHERE post_id IN (SELECT id FROM posts WHERE client_id = ?)').run(id);
+      db.prepare('DELETE FROM posts WHERE client_id = ?').run(id);
+      db.prepare('DELETE FROM engagement_tasks WHERE client_id = ?').run(id);
+      db.prepare('DELETE FROM queue_rules WHERE client_id = ?').run(id);
+      db.prepare('DELETE FROM social_accounts WHERE client_id = ?').run(id);
+      db.prepare('DELETE FROM oauth_states WHERE client_id = ?').run(id);
+      db.prepare('DELETE FROM users WHERE client_id = ?').run(id);
+      db.prepare('DELETE FROM audit_logs WHERE client_id = ?').run(id);
+      db.prepare('DELETE FROM settings WHERE key GLOB ?').run(`yt_quota_*_${id}`);
+      db.prepare("DELETE FROM settings WHERE key = 'youtube_tokens'").run();
+      const result = stmtDeleteClient.run(id);
+      db.exec('COMMIT');
+      for (const mediaPath of mediaPaths) safeUnlinkUpload(mediaPath);
+      return result;
+    } catch (err) {
+      db.exec('ROLLBACK');
+      throw err;
+    }
+  },
   // Social Accounts API
   getAccountsByClient: (clientId) => {
     const rows = stmtGetAccountsByClient.all(clientId);
@@ -717,8 +823,25 @@ module.exports = {
       tokens: r.encrypted_tokens ? safeJsonParse(decrypt(r.encrypted_tokens), null) : null
     }));
   },
-  getAllAccounts: () => {
-    const rows = stmtGetAllAccounts.all();
+  getSafeAccountsByClient: (clientId) => {
+    const rows = stmtGetAccountsByClient.all(clientId);
+    return rows.map(r => ({
+      id: r.id,
+      client_id: r.client_id,
+      platform: r.platform,
+      account_name: r.account_name,
+      account_handle: r.account_handle,
+      avatar_url: r.avatar_url,
+      is_active: r.is_active,
+      has_tokens: Boolean(r.encrypted_tokens),
+      created_at: r.created_at
+    }));
+  },
+  getAccountById: (id) => stmtGetAccountById.get(id),
+  getAllAccounts: (clientId = null) => {
+    const rows = clientId
+      ? stmtGetAllAccounts.all().filter((r) => Number(r.client_id) === Number(clientId))
+      : stmtGetAllAccounts.all();
     return rows.map(r => ({
       id: r.id,
       client_id: r.client_id,
@@ -734,8 +857,20 @@ module.exports = {
   saveAccountTokens: (clientId, platform, accountName, handle, avatarUrl, tokens) => {
     const now = new Date().toISOString();
     const encTokens = encrypt(JSON.stringify(tokens));
-    const res = stmtUpsertAccount.run(clientId, platform, accountName, handle || '', avatarUrl || '', encTokens, now);
+    const existing = stmtGetAccountByClientPlatform.get(clientId, platform);
+    if (existing) {
+      stmtUpdateAccount.run(accountName, handle || '', avatarUrl || '', encTokens, existing.id);
+      return existing.id;
+    }
+    const res = stmtInsertAccount.run(clientId, platform, accountName, handle || '', avatarUrl || '', encTokens, now);
     return res.lastInsertRowid;
+  },
+  updateAccountTokens: (clientId, platform, tokens) => {
+    const existing = stmtGetAccountByClientPlatform.get(clientId, platform);
+    if (!existing) return false;
+    const encTokens = encrypt(JSON.stringify(tokens));
+    const result = stmtUpdateAccountTokens.run(encTokens, existing.id);
+    return result.changes > 0;
   },
   deleteAccount: (id) => stmtDeleteAccount.run(id),
   // Settings API
@@ -757,6 +892,7 @@ module.exports = {
   },
   // Queue Rules API
   getQueueRules: (clientId) => stmtGetQueueRules.all(clientId),
+  getQueueRuleById: (id) => stmtGetQueueRuleById.get(id),
   createQueueRule: (clientId, timezone, isoWeekday, localTime) => {
     const now = new Date().toISOString();
     const res = stmtInsertQueueRule.run(clientId, timezone || 'UTC', isoWeekday, localTime, now);
@@ -835,6 +971,23 @@ module.exports = {
   cleanExpiredRevokedTokens: () => {
     stmtCleanRevokedTokens.run(Date.now());
   },
+  // OAuth State API (single-use server-side CSRF state)
+  createOAuthState: (stateHash, clientId, userId = null, expiresAt) => {
+    const now = new Date().toISOString();
+    stmtCleanExpiredOAuthStates.run(Date.now());
+    stmtInsertOAuthState.run(stateHash, clientId, userId, expiresAt, now);
+    return true;
+  },
+  getOAuthState: (stateHash, nowMs = Date.now()) => stmtGetOAuthState.get(stateHash, nowMs) || null,
+  consumeOAuthState: (stateHash, nowMs = Date.now()) => {
+    const row = stmtGetOAuthState.get(stateHash, nowMs);
+    if (!row) return null;
+    const result = stmtDeleteOAuthState.run(stateHash);
+    return result.changes > 0 ? row : null;
+  },
+  cleanExpiredOAuthStates: () => {
+    stmtCleanExpiredOAuthStates.run(Date.now());
+  },
   // Engagement Tasks API (Actionable Inbox)
   createEngagementTask: (task) => {
     const now = new Date().toISOString();
@@ -847,7 +1000,7 @@ module.exports = {
       task.comment_text,
       task.created_at || now
     );
-    return res.lastInsertRowid;
+    return res.changes > 0 ? res.lastInsertRowid : null;
   },
   getEngagementTasks: (clientId, isReplied = null) => {
     if (isReplied !== null) {
@@ -948,16 +1101,27 @@ module.exports = {
     };
   },
   eraseClientData: (clientId) => {
+    const posts = db.prepare('SELECT * FROM posts WHERE client_id = ?').all(clientId);
+    const mediaPaths = posts.flatMap((p) => collectPostMediaPaths({
+      ...p,
+      media_overrides: safeJsonParse(p.media_overrides, {})
+    }));
     db.exec('BEGIN IMMEDIATE');
     try {
+      db.prepare('DELETE FROM idempotency_keys WHERE post_id IN (SELECT id FROM posts WHERE client_id = ?)').run(clientId);
+      db.prepare('DELETE FROM post_metrics_snapshots WHERE post_id IN (SELECT id FROM posts WHERE client_id = ?)').run(clientId);
       db.prepare('DELETE FROM audit_logs WHERE client_id = ?').run(clientId);
       db.prepare('DELETE FROM engagement_tasks WHERE client_id = ?').run(clientId);
       db.prepare('DELETE FROM queue_rules WHERE client_id = ?').run(clientId);
       db.prepare('DELETE FROM posts WHERE client_id = ?').run(clientId);
       db.prepare('DELETE FROM social_accounts WHERE client_id = ?').run(clientId);
+      db.prepare('DELETE FROM oauth_states WHERE client_id = ?').run(clientId);
       db.prepare('DELETE FROM users WHERE client_id = ?').run(clientId);
+      db.prepare('DELETE FROM settings WHERE key GLOB ?').run(`yt_quota_*_${clientId}`);
+      db.prepare("DELETE FROM settings WHERE key = 'youtube_tokens'").run();
       stmtDeleteClient.run(clientId);
       db.exec('COMMIT');
+      for (const mediaPath of mediaPaths) safeUnlinkUpload(mediaPath);
       return true;
     } catch (err) {
       db.exec('ROLLBACK');

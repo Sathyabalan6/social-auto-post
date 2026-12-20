@@ -1,9 +1,9 @@
 const express = require('express');
 const db = require('../db');
 const { getStoredTokens, getYouTubeDailyQuotaUsage } = require('../platforms/youtube');
+const { ROLES } = require('../auth');
 const { compilePost, YOUTUBE_CATEGORIES } = require('../compiler');
 const { checkPostgresHealth } = require('../db/postgres');
-const { isCloudStorageConfigured } = require('../media/storage');
 const { circuitBreaker } = require('../queue/circuit-breaker');
 const { requireAuth } = require('../middleware/auth');
 
@@ -18,45 +18,41 @@ router.get('/healthz', (_req, res) => {
   });
 });
 
-// Readiness Probe: Verifies core database and storage dependencies
+// Readiness Probe: Verifies core database and storage dependencies without
+// exposing infrastructure topology to anonymous callers.
 router.get('/readyz', async (_req, res) => {
   try {
     const pgHealth = await checkPostgresHealth();
-    const storageConfigured = isCloudStorageConfigured();
-    const circuits = circuitBreaker.getStatus();
-
-    res.status(200).json({
-      status: 'ready',
-      database: {
-        sqlite: 'connected',
-        postgres: pgHealth
-      },
-      storage: {
-        cloud_s3_configured: storageConfigured
-      },
-      circuit_breakers: circuits,
-      timestamp: new Date().toISOString()
-    });
-  } catch (err) {
-    res.status(503).json({
-      status: 'unready',
-      error: err.message
-    });
+    if (pgHealth.configured && pgHealth.status !== 'connected') {
+      return res.status(503).json({ status: 'unready', timestamp: new Date().toISOString() });
+    }
+    res.status(200).json({ status: 'ready', timestamp: new Date().toISOString() });
+  } catch {
+    res.status(503).json({ status: 'unready', timestamp: new Date().toISOString() });
   }
 });
 
-// Comprehensive Status & Platform Topology
+// Comprehensive Status & Platform Topology (tenant-scoped for authenticated callers)
 router.get('/api/status', (req, res) => {
-  const clientId = req.query.clientId ? parseInt(req.query.clientId, 10) : null;
+  const base = { status: 'ok', version: '2.0.0' };
+  if (!req.user) {
+    return res.json(base);
+  }
+
+  let clientId = Number.parseInt(req.user.client_id, 10) || 1;
+  if (req.user.role === ROLES.OWNER && req.query.clientId) {
+    const parsed = Number.parseInt(req.query.clientId, 10);
+    if (Number.isInteger(parsed) && parsed > 0) clientId = parsed;
+  }
+
   const ytTokens = getStoredTokens(clientId);
   res.json({
-    status: 'ok',
-    version: '2.0.0',
+    ...base,
     platforms: {
       youtube: {
         configured: Boolean(process.env.GOOGLE_CLIENT_ID && process.env.GOOGLE_CLIENT_SECRET),
         connected: Boolean(ytTokens?.refresh_token || ytTokens?.access_token),
-        quota_used_today: getYouTubeDailyQuotaUsage(clientId || 1),
+        quota_used_today: getYouTubeDailyQuotaUsage(clientId),
         quota_daily_limit: 10000
       },
       x: { configured: Boolean(process.env.X_API_KEY) },

@@ -6,11 +6,20 @@ This document provides complete technical specifications for all REST endpoints 
 
 ## Authentication & Headers
 
-Protected endpoints require a JSON Web Token (JWT) in the `Authorization` header:
+Protected endpoints require either a JSON Web Token (JWT) in the `Authorization` header or the configured server `API_KEY` in `x-api-key` (or `Authorization: Bearer <API_KEY>`):
 
 ```http
 Authorization: Bearer <token>
 ```
+
+The dashboard uses `x-api-key` when configured; the API key authenticates as the workspace owner (`client_id: 1`).
+
+**Role-Based Access Control (RBAC):**
+- `OWNER`: full access across all workspaces; only role allowed to create/delete clients, erase tenant data, or mint another `OWNER`.
+- `ADMIN`: manage users and platform accounts within their own workspace, but cannot create `OWNER` users or access another tenant.
+- `EDITOR`: create/edit/schedule/retry posts, manage queue rules, media operations, inbox sync/replies, and request approvals within their own workspace.
+- `VIEWER`: read-only access; all content, inbox, media, account, and queue-rule mutations return `403`.
+- Non-`OWNER` callers are always constrained to their JWT `client_id`; cross-tenant resource IDs are rejected with `403`.
 
 For idempotent post creation, pass the optional `Idempotency-Key` header:
 
@@ -47,25 +56,18 @@ GET /readyz
 ```json
 {
   "status": "ready",
-  "database": {
-    "sqlite": "connected",
-    "postgres": { "configured": false, "status": "disabled" }
-  },
-  "storage": {
-    "cloud_s3_configured": true
-  },
-  "circuit_breakers": {
-    "x": { "state": "CLOSED", "failures": 0, "lastFailure": null }
-  },
   "timestamp": "2026-10-25T15:30:00.000Z"
 }
 ```
+Returns `503` with `{ "status": "unready", "timestamp": "..." }` if PostgreSQL is configured but unreachable. Internal storage topology and circuit-breaker internals are intentionally not exposed anonymously.
 
 ### 1.3. Platform Status & Topology
 
 ```http
 GET /api/status?clientId={clientId}
 ```
+
+Anonymous callers receive only `{ "status": "ok", "version": "2.0.0" }`. Authenticated callers receive tenant-scoped platform configuration/quota status and circuit-breaker states. `OWNER` callers may pass `clientId`; non-owner callers only see their own workspace.
 
 ---
 
@@ -117,6 +119,10 @@ POST /api/auth/register
 }
 ```
 
+- Requires an authenticated `OWNER` or `ADMIN`; anonymous registration returns `401`, and `VIEWER`/`EDITOR` callers return `403`.
+- `ADMIN` callers may only create users in their own workspace and may not create `OWNER` users.
+- `client_id` is optional; when omitted it defaults to the caller's workspace. `OWNER` callers may target any existing workspace.
+
 ### 2.3. Current User Profile
 
 ```http
@@ -128,6 +134,25 @@ GET /api/auth/me
 ```http
 GET /api/users?clientId={clientId}
 ```
+
+Requires `OWNER` or `ADMIN`; non-owner callers are always scoped to their own workspace.
+
+### 2.5. YouTube OAuth Start & Callback
+
+```http
+GET /auth/youtube?clientId={clientId}
+GET /api/auth/youtube/url?clientId={clientId}
+```
+
+- Both endpoints require authentication and `OWNER`/`ADMIN` role; non-owners may only connect their own workspace.
+- `/api/auth/youtube/url` returns `{ "success": true, "url": "https://accounts.google.com/..." }` for the dashboard, which requests it with its authenticated API headers before redirecting the browser.
+- OAuth `state` is a server-generated 256-bit random hex value stored hashed in SQLite with a 10-minute TTL and consumed exactly once during callback handling. Legacy integer states are rejected.
+
+```http
+GET /auth/youtube/callback?code={code}&state={state}
+```
+
+Callback failures return generic errors and never log raw state values.
 
 ---
 
@@ -145,7 +170,7 @@ GET /api/clients/:id/audit?limit=50
 GET /api/clients/:id/export
 ```
 
-**Response (200 OK):** Returns structured JSON containing all client data, account metadata, posts, engagement tasks, and users.
+**Response (200 OK):** Returns structured JSON containing all client data, account metadata (credential blobs redacted), posts, engagement tasks, and users. Requires `OWNER`/`ADMIN` within the target workspace.
 
 ### 3.3. GDPR Right to Erasure
 
@@ -153,7 +178,7 @@ GET /api/clients/:id/export
 DELETE /api/clients/:id/erase
 ```
 
-**Response (200 OK):** Permanently cascades and deletes all tenant data across all tables.
+**Response (200 OK):** Permanently cascades and deletes all tenant data (posts, metrics, accounts, users, inbox tasks, queue rules, OAuth states, audit logs, idempotency keys) and local media files. Requires `OWNER`.
 
 ---
 
@@ -166,21 +191,29 @@ GET /api/status?clientId={clientId}
 ```
 
 **Query Parameters:**
-- `clientId` *(optional, integer)*: Check token connection status for a specific client workspace.
+- `clientId` *(optional, integer)*: Owner-only selector for a workspace. Non-owner callers always receive their own workspace's status.
 
-**Response (200 OK):**
+Anonymous responses contain only `{ "status": "ok", "version": "2.0.0" }`. Authenticated responses add tenant-scoped platform configuration/quota details:
+
+**Response (200 OK, authenticated):**
 ```json
 {
   "status": "ok",
-  "version": "1.1.0",
+  "version": "2.0.0",
   "platforms": {
-    "youtube": { "configured": true, "connected": true },
+    "youtube": {
+      "configured": true,
+      "connected": true,
+      "quota_used_today": 0,
+      "quota_daily_limit": 10000
+    },
     "x": { "configured": true },
     "linkedin": { "configured": true },
     "instagram": { "configured": true },
     "threads": { "configured": true },
     "facebook": { "configured": true }
-  }
+  },
+  "circuit_breakers": {}
 }
 ```
 
@@ -290,7 +323,7 @@ Content-Type: multipart/form-data
 ```
 
 **Form Fields:**
-- `client_id` *(integer, default: 1)*: Target workspace ID.
+- `client_id` *(integer, optional)*: Target workspace ID. Defaults to the caller's workspace; non-`OWNER` callers may not target another workspace. Requires `OWNER`, `ADMIN`, or `EDITOR`.
 - `master_text` *(string, required)*: Master post copy.
 - `master_hashtags` *(string)*: Space-separated hashtags.
 - `platforms` *(JSON array of strings)*: e.g. `["youtube", "x", "linkedin"]`.
@@ -317,6 +350,8 @@ Content-Type: multipart/form-data
 - `media_youtube`, `media_x`, `media_linkedin`, etc.: Platform-specific media overrides.
 - `youtube_custom_thumb`: Custom thumbnail image file (up to 2MB API ceiling).
 - `linkedin_doc`: Swipeable PDF document carousel asset.
+
+Uploads must match an allowlisted extension **and** canonical MIME pair: `mp4`/`video/mp4`, `mov`/`video/quicktime`, `avi`/`video/x-msvideo`, `jpg`/`jpeg`/`image/jpeg`, `png`/`image/png`, `webp`/`image/webp`, `gif`/`image/gif`, or `pdf`/`application/pdf`. HTML, SVG, and mismatched MIME payloads are rejected (`400`). Local `/uploads/*` files require authentication or a valid HMAC-signed URL; signed URLs are bound to the filename, expire within 7 days, and require `ENCRYPTION_SECRET`.
 
 **Response (200 OK):**
 ```json
@@ -374,6 +409,8 @@ PATCH /api/posts/:id/schedule
 Content-Type: application/json
 ```
 
+Requires `OWNER`, `ADMIN`, or `EDITOR` and ownership of the post's workspace.
+
 **Request Body:**
 ```json
 {
@@ -398,13 +435,15 @@ PUT /api/posts/:id
 Content-Type: multipart/form-data
 ```
 
-Updates existing post content, media, or algorithmic parameters before publishing.
+Updates existing post content, media, or algorithmic parameters before publishing. Requires `OWNER`, `ADMIN`, or `EDITOR` and tenant ownership.
 
 ### 3.5. Delete Post
 
 ```http
 DELETE /api/posts/:id
 ```
+
+Requires `OWNER`, `ADMIN`, or `EDITOR` and tenant ownership. Deleting a post also removes its metrics snapshots and associated local media files.
 
 **Response (200 OK):**
 ```json
@@ -416,6 +455,8 @@ DELETE /api/posts/:id
 ---
 
 ## 4. Media Engine & Transcoding Endpoints
+
+All media mutation endpoints (`/api/media/inspect`, `/api/media/transcode/vertical`, `/api/media/thumbnail`, `/api/media/presign-upload`) require `OWNER`, `ADMIN`, or `EDITOR`. Raw `/uploads/*` access requires authentication or a valid HMAC signature (`sig` and `exp` query parameters).
 
 ### 4.1. Inspect Media File
 
@@ -461,7 +502,7 @@ Content-Type: multipart/form-data (or application/json with {"filename": "..."})
 {
   "success": true,
   "filename": "vertical-1729510000000-video.mp4",
-  "path": "/.../public/uploads/vertical-1729510000000-video.mp4",
+  "path": "/.../uploads/vertical-1729510000000-video.mp4",
   "url": "/uploads/vertical-1729510000000-video.mp4",
   "info": {
     "width": 1080,
@@ -506,6 +547,8 @@ Content-Type: application/json
 GET /api/clients
 ```
 
+Returns all workspaces for `OWNER`; other roles receive only their assigned workspace.
+
 ### 5.2. Create Client Workspace
 
 ```http
@@ -518,6 +561,8 @@ Content-Type: application/json
 }
 ```
 
+Requires `OWNER` or `ADMIN`. Deleting a workspace (`DELETE /api/clients/:id`) requires `OWNER` and transactionally removes client-owned records and local media.
+
 ### 5.3. Save Encrypted Platform Credentials
 
 ```http
@@ -527,6 +572,7 @@ Content-Type: application/json
 {
   "platform": "x",
   "account_name": "@acmebrand",
+  "account_handle": "@acmebrand",
   "tokens": {
     "apiKey": "your_api_key",
     "apiSecret": "your_api_secret",
@@ -536,7 +582,36 @@ Content-Type: application/json
 }
 ```
 
-Credentials are encrypted at rest with AES-256-GCM prior to storage.
+Requires `OWNER` or `ADMIN` and tenant ownership. Credentials are encrypted at rest with AES-256-GCM prior to storage. Reconnecting the same client/platform updates the existing account row in place instead of creating duplicates.
+
+### 5.4. List Connected Accounts
+
+```http
+GET /api/clients/:id/accounts
+```
+
+Requires authentication and tenant ownership. Returns safe metadata only:
+
+```json
+{
+  "success": true,
+  "accounts": [
+    {
+      "id": 12,
+      "client_id": 1,
+      "platform": "x",
+      "account_name": "@acmebrand",
+      "account_handle": "@acmebrand",
+      "avatar_url": "",
+      "is_active": 1,
+      "has_tokens": true,
+      "created_at": "2026-10-21T10:00:00.000Z"
+    }
+  ]
+}
+```
+
+Decrypted or encrypted token blobs are never returned by account listing endpoints. Account deletion (`DELETE /api/accounts/:id`) requires `OWNER` or `ADMIN` and tenant ownership. `GET /api/accounts` is `OWNER`/`ADMIN` only and is filtered to the caller's workspace for `ADMIN`.
 
 ---
 
@@ -578,11 +653,15 @@ Content-Type: application/json
 }
 ```
 
+Requires `OWNER`, `ADMIN`, or `EDITOR` and tenant ownership.
+
 ### 6.3. Delete Recurring Slot
 
 ```http
 DELETE /api/queue-rules/:id
 ```
+
+Requires `OWNER`, `ADMIN`, or `EDITOR` and returns `404`/`403` for missing or cross-tenant rules.
 
 ### 6.4. Calculate Next Available Queue Slot
 
@@ -609,6 +688,8 @@ GET /api/clients/:id/next-slot?tz=America/New_York
 POST /api/posts/:id/request-approval
 ```
 
+Requires `OWNER`, `ADMIN`, or `EDITOR` and tenant ownership. The returned link contains the raw single-use token; only its HMAC hash is persisted.
+
 **Response (200 OK):**
 ```json
 {
@@ -623,7 +704,12 @@ POST /api/posts/:id/request-approval
 ```http
 GET /review/:id?token={rawToken}
 ```
-Serves an accessible, mobile-responsive review interface for external clients.
+
+Serves an accessible, mobile-responsive review interface for external clients. Responses set `Cache-Control: no-store` and `X-Robots-Tag: noindex, nofollow`.
+
+- Missing, forged, expired, or consumed tokens return `403` with a minimal "Link Expired" page and **never render post content or approval controls**.
+- A valid pending token renders the post preview with approval/rejection actions.
+- An already-approved link returns `200` with a minimal "Approved" shell without post content.
 
 ### 7.3. Client Approve Post Action
 
@@ -703,6 +789,8 @@ Content-Type: application/json
 }
 ```
 
+Requires `OWNER`, `ADMIN`, or `EDITOR` and tenant ownership of the task.
+
 **Response (200 OK):**
 ```json
 {
@@ -723,6 +811,8 @@ Content-Type: application/json
 }
 ```
 
+Requires `OWNER`, `ADMIN`, or `EDITOR`. Duplicate inbound comments are ignored and are not counted as new tasks.
+
 **Response (200 OK):**
 ```json
 {
@@ -736,3 +826,5 @@ Content-Type: application/json
 ```http
 DELETE /api/inbox/:id
 ```
+
+Requires `OWNER`, `ADMIN`, or `EDITOR` and tenant ownership.

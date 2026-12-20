@@ -55,13 +55,31 @@ router.post('/api/auth/login', authLimiter, validateBody(loginSchema), (req, res
   }
 });
 
-router.post('/api/auth/register', authLimiter, validateBody(registerSchema), (req, res) => {
+router.post('/api/auth/register', authLimiter, requireAuth, requireRole(ROLES.OWNER, ROLES.ADMIN), validateBody(registerSchema), (req, res) => {
   try {
-    if (req.user && req.user.role !== ROLES.OWNER && req.user.role !== ROLES.ADMIN) {
-      return res.status(403).json({ success: false, error: 'Forbidden: Insufficient privileges to register accounts' });
+    const { email, password, name, role, client_id } = req.body;
+    const requestedRole = role || ROLES.EDITOR;
+    const isOwner = req.user.role === ROLES.OWNER;
+    const callerClientId = Number.parseInt(req.user.client_id, 10);
+
+    // Only OWNER can mint another OWNER. ADMIN cannot escalate privileges.
+    if (!isOwner && requestedRole === ROLES.OWNER) {
+      return res.status(403).json({ success: false, error: 'Forbidden: Only OWNER can create an OWNER account' });
     }
 
-    const { email, password, name, role, client_id } = req.body;
+    // Non-OWNER callers can only create users inside their own tenant.
+    if (!isOwner && client_id !== undefined && Number(client_id) !== callerClientId) {
+      return res.status(403).json({ success: false, error: 'Forbidden: Cannot register users for another client workspace' });
+    }
+
+    const targetClientId = isOwner ? (client_id || callerClientId || 1) : callerClientId;
+    if (!Number.isInteger(targetClientId) || targetClientId <= 0) {
+      return res.status(400).json({ success: false, error: 'Valid client workspace is required' });
+    }
+    if (!db.getClients().some((c) => c.id === targetClientId)) {
+      return res.status(400).json({ success: false, error: 'Client workspace not found' });
+    }
+
     const existing = db.getUserByEmail(email);
     if (existing) {
       return res.status(400).json({ success: false, error: 'A user with this email already exists' });
@@ -72,24 +90,24 @@ router.post('/api/auth/register', authLimiter, validateBody(registerSchema), (re
       email,
       password_hash: passwordHash,
       name,
-      role: role || ROLES.EDITOR,
-      client_id: client_id || 1
+      role: requestedRole,
+      client_id: targetClientId
     });
 
     db.logAudit({
-      user_id: req.user?.sub || null,
-      client_id: client_id || 1,
+      user_id: req.user.sub,
+      client_id: targetClientId,
       action: 'USER_REGISTERED',
       entity_type: 'USER',
       entity_id: newUser.id,
-      metadata: { email, role: newUser.role },
+      metadata: { email: newUser.email, role: newUser.role },
       ip_address: req.ip
     });
 
     res.json({ success: true, user: newUser });
   } catch (err) {
     logger.error({ err: err.message }, '[Auth] Registration error');
-    res.status(500).json({ success: false, error: err.message });
+    res.status(500).json({ success: false, error: 'Registration failed' });
   }
 });
 
@@ -123,19 +141,64 @@ router.get('/api/users', requireAuth, requireRole(ROLES.OWNER, ROLES.ADMIN), (re
   }
 });
 
-router.get('/auth/youtube', (req, res) => {
+function resolveOAuthTargetClient(req) {
+  const isOwner = req.user.role === ROLES.OWNER;
+  const callerClientId = Number.parseInt(req.user.client_id, 10);
+  const requestedRaw = req.query.clientId ?? req.query.client_id;
+
+  if (!isOwner) {
+    if (requestedRaw !== undefined && Number.parseInt(requestedRaw, 10) !== callerClientId) {
+      return { errorStatus: 403, error: 'Forbidden: Cannot connect accounts for another client workspace' };
+    }
+    if (!Number.isInteger(callerClientId) || callerClientId <= 0) {
+      return { errorStatus: 400, error: 'Valid client workspace is required' };
+    }
+    return { clientId: callerClientId };
+  }
+
+  let targetClientId = Number.isInteger(callerClientId) && callerClientId > 0 ? callerClientId : 1;
+  if (requestedRaw !== undefined && String(requestedRaw).trim() !== '') {
+    const parsed = Number.parseInt(requestedRaw, 10);
+    if (!Number.isInteger(parsed) || parsed <= 0) {
+      return { errorStatus: 400, error: 'Invalid clientId parameter' };
+    }
+    targetClientId = parsed;
+  }
+  return { clientId: targetClientId };
+}
+
+function startYoutubeOAuth(req, res, asJson) {
   try {
-    const clientId = req.query.clientId ? String(req.query.clientId) : '1';
-    const url = getAuthUrl(clientId);
+    const target = resolveOAuthTargetClient(req);
+    if (target.error) {
+      return res.status(target.errorStatus).json({ success: false, error: target.error });
+    }
+    if (!db.getClients().some((c) => c.id === target.clientId)) {
+      return res.status(404).json({ success: false, error: 'Client workspace not found' });
+    }
+
+    const url = getAuthUrl(String(target.clientId), req.user.sub ?? null);
     const parsedUrl = new URL(url);
     if (parsedUrl.origin !== 'https://accounts.google.com') {
       throw new Error('Untrusted redirect target');
     }
-    res.writeHead(302, { Location: parsedUrl.href });
-    res.end();
+
+    if (asJson) {
+      return res.json({ success: true, url: parsedUrl.href });
+    }
+    return res.redirect(302, parsedUrl.href);
   } catch (err) {
-    res.status(500).send(`Error starting YouTube OAuth: ${err.message}`);
+    logger.error({ err: err.message }, '[OAuth] Failed to start YouTube authorization');
+    return res.status(500).json({ success: false, error: 'Unable to start YouTube OAuth. Check server OAuth configuration.' });
   }
+}
+
+router.get('/api/auth/youtube/url', requireAuth, requireRole(ROLES.OWNER, ROLES.ADMIN), (req, res) => {
+  return startYoutubeOAuth(req, res, true);
+});
+
+router.get('/auth/youtube', requireAuth, requireRole(ROLES.OWNER, ROLES.ADMIN), (req, res) => {
+  return startYoutubeOAuth(req, res, false);
 });
 
 router.get('/auth/youtube/callback', async (req, res) => {
@@ -147,12 +210,13 @@ router.get('/auth/youtube/callback', async (req, res) => {
 
   const { valid } = verifyOAuthState(stateParam);
   if (!valid) {
-    logger.warn({ stateParam }, '[OAuth] State parameter verification failed (potential CSRF)');
+    logger.warn({ ip: req.ip }, '[OAuth] State parameter verification failed (potential CSRF)');
     return res.status(403).send('OAuth verification failed: Invalid or expired state parameter.');
   }
 
   try {
     await handleAuthCallback(code, stateParam);
+    res.setHeader('Cache-Control', 'no-store');
     res.send(`
       <!DOCTYPE html>
       <html>
@@ -165,7 +229,11 @@ router.get('/auth/youtube/callback', async (req, res) => {
       </html>
     `);
   } catch (err) {
-    res.status(500).send(`Error completing YouTube OAuth: ${err.message}`);
+    logger.error({ err: err.message }, '[OAuth] YouTube callback failed');
+    if (err.statusCode === 403) {
+      return res.status(403).send('OAuth verification failed: Invalid or expired state parameter.');
+    }
+    res.status(500).send('Error completing YouTube OAuth. Please try again.');
   }
 });
 
