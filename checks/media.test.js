@@ -2,7 +2,15 @@ const test = require("node:test"),
   assert = require("node:assert/strict"),
   fs = require("node:fs");
 test("draft, outcomes, file revisions and persistent byte ranges", async (t) => {
-  const { root, base, cookie, call, save, db } = await require("./helper")(t);
+  const { root, base, cookie, call, save, db } = await require("./helper")(
+    t,
+    require("node:path").join(
+      fs.mkdtempSync(
+        require("node:path").join(require("node:os").tmpdir(), "pulse-"),
+      ),
+      ".socialpulse",
+    ),
+  );
   const client = (await save("Client", { name: "Studio" })).id;
   const draft = await save(
     "Content",
@@ -28,7 +36,7 @@ test("draft, outcomes, file revisions and persistent byte ranges", async (t) => 
     {
       name: "Launch",
       content: draft.id,
-      actual: "2026-12-02T09:15",
+      actual: "2026-12-02",
       url: "https://example.org",
       platform: "X",
       outcome: "Published",

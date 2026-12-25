@@ -127,7 +127,7 @@ const schemas = {
     content: id,
     platform: name,
     outcome: z.enum(["Published", "Failed", "Removed"]),
-    actual: z.iso.datetime({ local: true }),
+    actual: z.union([z.iso.date(), z.iso.datetime({ local: true })]),
     url: z.union([z.literal(""), z.httpUrl()]).optional(),
   }),
   Client: z.strictObject({

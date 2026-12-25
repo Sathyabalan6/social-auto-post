@@ -208,8 +208,10 @@ module.exports = function assets(app, db, root) {
       res.attachment(f.name);
     res
       .type(thumb ? "image/jpeg" : f.mime)
-      .sendFile(disk.file(f.id + (thumb ? ".jpg" : "")), {
+      .sendFile(path.basename(disk.file(f.id + (thumb ? ".jpg" : ""))), {
+        root: disk.dir,
         cacheControl: false,
       });
   });
 };
+module.exports.Disk = Disk;

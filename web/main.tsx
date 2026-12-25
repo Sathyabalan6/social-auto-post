@@ -895,6 +895,23 @@ function App() {
                             : String(v)}
                       </p>
                     ))}
+                  {page === "Client" && (
+                    <section>
+                      {["Content", "Publication", "Media"].map((kind) => (
+                        <button key={kind} onClick={() => go(kind, r.id)}>
+                          {kind} ·{" "}
+                          {kind === "Media"
+                            ? files.filter((f) => f.client === r.id).length
+                            : rows.filter(
+                                (o) =>
+                                  o.client === r.id &&
+                                  o.kind === kind &&
+                                  !o.data.archived,
+                              ).length}
+                        </button>
+                      ))}
+                    </section>
+                  )}
                   {["Content", "Note"].includes(page) && (
                     <>
                       {files.filter((f) => f.record === r.id).map(preview)}
@@ -927,6 +944,19 @@ function App() {
                           <p key={p.id}>
                             {p.data.platform} · {p.data.outcome} ·{" "}
                             {p.data.actual}
+                            {p.data.url && (
+                              <>
+                                {" "}
+                                ·{" "}
+                                <a
+                                  target="_blank"
+                                  rel="noopener noreferrer"
+                                  href={p.data.url}
+                                >
+                                  View post
+                                </a>
+                              </>
+                            )}
                           </p>
                         ))}
                     </>
@@ -1154,25 +1184,27 @@ function App() {
                         ? "month"
                         : ["day", "start", "end", "renewal", "due"].includes(k)
                           ? "date"
-                          : ["planned", "actual", "completed"].includes(k)
-                            ? "datetime-local"
-                            : [
-                                  "views",
-                                  "likes",
-                                  "reach",
-                                  "shares",
-                                  "amount",
-                                  "budget",
-                                  "quantity",
-                                  "position",
-                                  "lead",
-                                ].includes(k)
-                              ? "number"
-                              : k === "website"
-                                ? "url"
-                                : ["email", "color"].includes(k)
-                                  ? k
-                                  : "text"
+                          : k === "actual" && d.actual?.length === 10
+                            ? "date"
+                            : ["planned", "actual", "completed"].includes(k)
+                              ? "datetime-local"
+                              : [
+                                    "views",
+                                    "likes",
+                                    "reach",
+                                    "shares",
+                                    "amount",
+                                    "budget",
+                                    "quantity",
+                                    "position",
+                                    "lead",
+                                  ].includes(k)
+                                ? "number"
+                                : k === "website"
+                                  ? "url"
+                                  : ["email", "color"].includes(k)
+                                    ? k
+                                    : "text"
                     }
                     value={d[k] ?? (k === "color" ? "#4058da" : "")}
                     onChange={(e) =>
