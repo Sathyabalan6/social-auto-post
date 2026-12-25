@@ -209,7 +209,13 @@ function open(root = home) {
         `create table alerts(id text primary key,source text references records(id),client text,summary text,due integer,state text);create table outbox(id text primary key,calendar text,body text,attempts integer,retry integer,state text);pragma user_version=3`,
       ),
     );
-  if (v > 3) throw Error("Unsupported version");
+  if (v < 4)
+    transaction(db, () =>
+      db.exec(
+        "create table calendar(id integer primary key,name text,kinds text,secret blob);pragma user_version=4",
+      ),
+    );
+  if (v > 4) throw Error("Unsupported version");
   return db;
 }
 function fail(message, status = 400) {

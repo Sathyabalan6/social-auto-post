@@ -1,7 +1,7 @@
 const express = require("express");
 const helmet = require("helmet");
 const path = require("node:path");
-function createApp(root) {
+function createApp(root, calendar) {
   const app = express();
   app.use(helmet(), (req, res, next) => {
     if (
@@ -14,7 +14,10 @@ function createApp(root) {
     next();
   });
   app.get("/healthz", (_, res) => res.json({ ok: true }));
-  require("./api")(app, root);
+  require("./api")(app, root, calendar);
+  app.get("/calendar-return", (_, res) =>
+    res.sendFile(path.resolve(__dirname, "../dist/index.html")),
+  );
   app.use(
     express.static(path.resolve(__dirname, "../dist"), { index: "index.html" }),
   );
@@ -26,6 +29,7 @@ if (require.main === module) {
   setInterval(() => {
     try {
       app.locals.tick();
+      void app.locals.calendarSync();
     } catch {
       console.error("Local reminder check failed");
     }

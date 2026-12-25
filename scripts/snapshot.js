@@ -17,6 +17,11 @@ async function snapshot(source, destination, restore = false) {
   } finally {
     db.close();
   }
+  if (restore) {
+    const restored = new DatabaseSync(dbPath(destination));
+    restored.exec("update calendar set secret=null");
+    restored.close();
+  }
   const check = new DatabaseSync(dbPath(destination), { readOnly: true });
   try {
     if (

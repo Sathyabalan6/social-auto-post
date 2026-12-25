@@ -1,6 +1,7 @@
 import React, { useState as state, useEffect, useRef } from "react";
 import { createRoot } from "react-dom/client";
 import "./style.css";
+import { Google } from "./Google";
 import * as vault from "./offline";
 if ("serviceWorker" in navigator) navigator.serviceWorker.register("/sw.js");
 import { Reports, Importer } from "./Reports";
@@ -199,7 +200,16 @@ function App() {
     };
   }, [online, pending, conflict]);
   useEffect(() => {
-    load();
+    if (location.pathname === "/calendar-return") {
+      const params = new URLSearchParams(location.search);
+      history.replaceState(null, "", "/#/Reminder");
+      api("calendar/finish", {
+        code: params.get("code"),
+        state: params.get("state"),
+      })
+        .then(load)
+        .catch((e) => load().then(() => report(e)));
+    } else load();
     const key = (e: KeyboardEvent) => {
       if (e.ctrlKey && e.key === "k") {
         e.preventDefault();
@@ -537,6 +547,7 @@ function App() {
           }{" "}
           unread
         </button>
+        {page === "Reminder" && online && <Google api={api} />}
         {page === "Reminder" &&
           alerts
             .filter((a) => !scope || a.client === scope)

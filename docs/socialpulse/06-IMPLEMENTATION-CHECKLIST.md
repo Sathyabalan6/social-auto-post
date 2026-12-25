@@ -64,8 +64,8 @@ Status: **in progress**. This is the master backlog and definition of done, not 
 - [x] P4-05 Publishing/deadline/approval/overdue rules; rescheduling cancels/resets pending alert as appropriate.
 - [ ] P4-06 Festival and report reminders; hooks for billing/contract/target reminders implemented fully in Phase 5.
 - [x] P4-07 Persistent deduplicated reminder worker, restart catch-up, error and pending state; no publisher.
-- [ ] P4-08 Optional Google Calendar authorization/settings (selected calendar, selected event kinds, minimal sensitive data).
-- [ ] P4-09 Durable sync outbox create/update/delete with stable mapping/dedup; retry, status and disconnect.
+- [x] P4-08 Optional Google Calendar authorization/settings (selected calendar, selected event kinds, minimal sensitive data).
+- [x] P4-09 Durable sync outbox create/update/delete with stable mapping/dedup; retry, status and disconnect.
 - [x] P4-10 Verify one-way sync via mock: remote edit cannot write into local records; reschedule updates correct remote event and reminder config.
 - [ ] P4-11 Report actual live verification as separate item: only with operator authorization and a designated test calendar; if unavailable explicitly mark unverified.
 **Gate:** reminders work on local app; simulated calendar sync reconciles once and never posts socially.

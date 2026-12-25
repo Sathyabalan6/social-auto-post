@@ -1,6 +1,6 @@
 const { open, transaction, save, fail, home } = require("./store"),
   crypto = require("node:crypto");
-module.exports = function (app, root = home) {
+module.exports = function (app, root = home, calendar) {
   const db = open(root);
   app.locals.db = db;
   let session,
@@ -41,6 +41,7 @@ module.exports = function (app, root = home) {
       return res.sendStatus(401);
     next();
   });
+  require("./calendar")(app, db, calendar?.config, calendar?.request);
   app.get("/api/access", (_, res) => {
     const { salt, hash } = db.prepare("select * from owner").get();
     res.json({
@@ -68,7 +69,13 @@ module.exports = function (app, root = home) {
     ),
   );
   app.post("/api/records", (req, res) =>
-    res.json(transaction(db, () => save(db, req.body))),
+    res.json(
+      transaction(db, () => {
+        const saved = save(db, req.body);
+        app.locals.calendarChange();
+        return saved;
+      }),
+    ),
   );
   app.post("/api/import", (req, res) => {
     const { items, commit } = req.body;
@@ -95,6 +102,7 @@ module.exports = function (app, root = home) {
         }
       });
       const applied = commit === true && !errors.length;
+      if (applied) app.locals.calendarChange();
       db.exec(applied ? "COMMIT" : "ROLLBACK");
       res.json({ applied, errors });
     } catch (e) {

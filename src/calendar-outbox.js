@@ -1,4 +1,4 @@
-// This adapter is injected by tests. The application has no network transport configured.
+// Transport is supplied only by explicit calendar configuration or tests.
 const crypto = require("node:crypto");
 function enqueue(db, calendar, kinds) {
   const keys = new Set();
@@ -27,10 +27,11 @@ function enqueue(db, calendar, kinds) {
         "update outbox set body=null,state='pending',retry=0,attempts=0 where id=?",
       ).run(row.id);
 }
-async function flush(db, adapter, now = Date.now()) {
+async function flush(db, adapter, now = Date.now(), selected) {
   for (const row of db
     .prepare("select * from outbox where state!='sent' and retry<=?")
     .all(now)) {
+    if (selected && row.calendar !== selected) continue;
     try {
       if (row.body)
         await adapter.put(row.calendar, row.id, JSON.parse(row.body));

@@ -103,3 +103,6 @@ npm run build passed. npm test 9/9 including atomic dry run, duplicate rollback,
 
 ## Phase 7
 npm run build and npm test 9/9. Chrome offline reload, single replay version increment, intentional concurrent server edit and explicit discard verified. AES-GCM encrypted IndexedDB records, key scoped to tab and session. Single tab only. Synthetic SQLite backup and restore validated 4 originals + 4 previews. SHA256 compared against original legacy manifest again, unchanged. Install prompt, full visual review, clean install and live switch pending. No approved live writes.
+
+## Phase 4
+Follow-up. npm run build and npm test 10/10. Injected mock HTTP verifies state check, encrypted token storage, minimal event insertion, update and disconnect. Sync disabled without settings and authorization. Queue scoped to calendar. Real provider responses and live sync unverified (P4-11). Restored workspaces clear calendar authorization.

@@ -6,8 +6,9 @@ const { setup } = require("../src/store");
 module.exports = async function (
   t,
   root = fs.mkdtempSync(path.join(os.tmpdir(), "workspace-")),
+  calendar = { config: {} },
 ) {
-  const app = require("../src/server").createApp(root),
+  const app = require("../src/server").createApp(root, calendar),
     db = app.locals.db;
   const password = crypto.randomUUID();
   if (!db.prepare("select * from owner").get()) setup(db, password);
@@ -42,5 +43,5 @@ module.exports = async function (
       data,
       client,
     });
-  return { db, root, base, password, call, save, cookie };
+  return { app, db, root, base, password, call, save, cookie };
 };
