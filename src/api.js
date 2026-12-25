@@ -1,0 +1,69 @@
+const { open, transaction, save, fail, home } = require("./store"),
+  crypto = require("node:crypto");
+module.exports = function (app, root = home) {
+  const db = open(root);
+  app.locals.db = db;
+  let session,
+    expires,
+    attempts = [];
+  app.use("/api", require("express").json({ limit: "1mb" }));
+  app.post("/api/login", (req, res) => {
+    attempts = attempts.filter((t) => Date.now() - t < 60000);
+    if (attempts.length >= 8) fail("Try again in a minute", 429);
+    attempts.push(Date.now());
+    const owner = db.prepare("select * from owner").get();
+    if (!owner) fail("Run npm run setup first");
+    if (
+      typeof req.body?.password !== "string" ||
+      !crypto.timingSafeEqual(
+        owner.hash,
+        crypto.scryptSync(req.body.password, owner.salt, 64),
+      )
+    )
+      fail("Incorrect password", 401);
+    attempts = [];
+    session = crypto.randomUUID();
+    expires = Date.now() + 43200000;
+    res
+      .cookie("pulse", session, {
+        httpOnly: true,
+        sameSite: "strict",
+        path: "/api",
+      })
+      .json({});
+  });
+  app.use("/api", (req, res, next) => {
+    if (
+      !session ||
+      Date.now() > expires ||
+      !req.headers.cookie?.split("; ").includes("pulse=" + session)
+    )
+      return res.sendStatus(401);
+    next();
+  });
+  app.post("/api/logout", (_, res) => {
+    session = null;
+    res.clearCookie("pulse", { path: "/api" }).json({});
+  });
+  app.get("/api/records", (req, res) =>
+    res.json(
+      db
+        .prepare("select * from records where ? is null or client=? or id=?")
+        .all(...Array(3).fill(req.query.client || null))
+        .map((r) => ({ ...r, data: JSON.parse(r.data) })),
+    ),
+  );
+  app.post("/api/records", (req, res) =>
+    res.json(transaction(db, () => save(db, req.body))),
+  );
+  app.use("/api", (e, req, res, next) => {
+    if (!e.status && e.name !== "ZodError") console.error(e.code || e.name);
+    res
+      .status(e.status || (e.name === "ZodError" ? 400 : 500))
+      .json({
+        error: e.public
+          ? e.message
+          : e.issues?.[0]?.message || "Could not process request",
+      });
+  });
+};

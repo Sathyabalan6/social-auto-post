@@ -18,16 +18,16 @@ Status: **in progress**. This is the master backlog and definition of done, not 
 **Gate:** no automatic posting or cleanup of original files; original data untouched.
 
 ## Phase 1 — Application foundation and client records (FR-01, FR-02, FR-04)
-- [ ] P1-01 Create React/TypeScript/Vite frontend and integration with retained Express backend; establish local build/run scripts.
-- [ ] P1-02 Reuse or implement secure single-operator login/logout; no employee/client accounts.
-- [ ] P1-03 Add versioned SQLite schema, FK/index checks, explicit record IDs/version fields; no destructive live migration.
+- [x] P1-01 Create React/TypeScript/Vite frontend and integration with retained Express backend; establish local build/run scripts.
+- [x] P1-02 Reuse or implement secure single-operator login/logout; no employee/client accounts.
+- [x] P1-03 Add versioned SQLite schema, FK/index checks, explicit record IDs/version fields; no destructive live migration.
 - [ ] P1-04 Implement dry-run migration mappings, idempotency, issue output and test migration twice on a copy.
-- [ ] P1-05 Implement responsive premium UI shell, navigation, light/dark theme and keyboard/focus accessibility.
-- [ ] P1-06 Client CRUD, archive/restore, search/filter, logo/color, company/industry/description.
-- [ ] P1-07 Contacts, informational social handles/URLs, brand colours/fonts/logos/guidelines, services.
-- [ ] P1-08 Client workspace routes and navigation (overview/timeline/calendar/content/media/notes/campaigns/reminders/billing/analytics); unfinished surfaces clearly labeled.
-- [ ] P1-09 Configure workflow statuses (create/rename/reorder/archive safely) with stable reporting categories.
-- [ ] P1-10 Add validation/error states, empty states, and client-filter tests; client archive retains history.
+- [x] P1-05 Implement responsive premium UI shell, navigation, light/dark theme and keyboard/focus accessibility.
+- [x] P1-06 Client CRUD, archive/restore, search/filter, logo/color, company/industry/description.
+- [x] P1-07 Contacts, informational social handles/URLs, brand colours/fonts/logos/guidelines, services.
+- [x] P1-08 Client workspace routes and navigation (overview/timeline/calendar/content/media/notes/campaigns/reminders/billing/analytics); unfinished surfaces clearly labeled.
+- [x] P1-09 Configure workflow statuses (create/rename/reorder/archive safely) with stable reporting categories.
+- [x] P1-10 Add validation/error states, empty states, and client-filter tests; client archive retains history.
 **Gate:** two synthetic clients can be managed with separate workspaces and persistent status configuration.
 
 ## Phase 2 — Content records and permanent assets (FR-03, FR-05)

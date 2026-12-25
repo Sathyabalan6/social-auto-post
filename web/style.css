@@ -1,0 +1,188 @@
+* {
+  box-sizing: border-box;
+}
+body {
+  font:
+    15px/1.5 "Segoe UI",
+    sans-serif;
+  margin: 0;
+}
+body,
+.shell {
+  --bg: #f5f6fa;
+  --panel: white;
+  --ink: #191d32;
+  --dim: #586078;
+  --line: #dfe2eb;
+  --blue: #414fd0;
+  background: var(--bg);
+  color: var(--ink);
+}
+.night {
+  color-scheme: dark;
+  --bg: #11131a;
+  --panel: #1b1e28;
+  --ink: #fafafa;
+  --line: #373c4d;
+  --dim: #bbc2da;
+  --blue: #5261de;
+}
+.shell {
+  display: grid;
+  grid-template-columns: 230px minmax(0, 1fr);
+  min-height: 100vh;
+}
+aside,
+article,
+.login,
+dialog {
+  background: var(--panel);
+  padding: 24px;
+  color: inherit;
+  border: 1px solid var(--line);
+}
+aside {
+  display: flex;
+  flex-direction: column;
+}
+b,
+button.primary,
+nav button[aria-current="true"] {
+  background: var(--blue);
+  color: white;
+}
+b {
+  border-radius: 10px;
+  padding: 3px 8px;
+}
+button,
+input,
+textarea,
+select {
+  font: inherit;
+  background: var(--panel);
+  color: inherit;
+  border: 1px solid var(--line);
+  padding: 9px 13px;
+  border-radius: 10px;
+  max-width: 100%;
+}
+button {
+  cursor: pointer;
+  font-weight: 600;
+}
+button:hover {
+  box-shadow: 0 2px 10px #7081a840;
+  border-color: #8391fa;
+}
+nav button,
+footer button {
+  width: 100%;
+  border: none;
+  text-align: left;
+  margin: 2px 0;
+}
+footer {
+  margin-top: auto;
+}
+main {
+  padding: 24px 5%;
+  min-width: 0;
+}
+header,
+section {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  flex-wrap: wrap;
+}
+header {
+  margin-bottom: 40px;
+}
+h1,
+h2 {
+  letter-spacing: -0.035em;
+  margin: 0 0 18px;
+}
+h1 {
+  font-size: 34px;
+}
+small {
+  font-weight: 600;
+  color: var(--dim);
+}
+.grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(min(310px, 100%), 1fr));
+  gap: 18px;
+}
+article,
+.login,
+dialog {
+  border-radius: 20px;
+  box-shadow: 0 5px 20px #18244908;
+  overflow-wrap: anywhere;
+}
+article {
+  border-top: 4px solid var(--blue);
+}
+p {
+  white-space: pre-wrap;
+}
+dialog,
+.login {
+  width: min(460px, 94vw);
+}
+.login {
+  margin: 12vh auto;
+}
+dialog::backdrop {
+  background: #10192c66;
+  backdrop-filter: blur(5px);
+}
+label {
+  display: block;
+  margin: 14px 0;
+  font-weight: 500;
+}
+label :is(input:not([type="checkbox"]), textarea, select) {
+  width: 100%;
+  display: block;
+  margin-top: 5px;
+  min-height: 42px;
+}
+textarea {
+  min-height: 100px;
+}
+[role="alert"] {
+  color: #ce4854;
+}
+:focus-visible {
+  outline: 3px solid #7489ff;
+  outline-offset: 2px;
+}
+@media (max-width: 760px) {
+  .shell {
+    display: block;
+  }
+  aside {
+    padding: 14px;
+  }
+  nav,
+  footer {
+    display: flex;
+    overflow: auto;
+  }
+  nav button,
+  footer button {
+    width: auto;
+    white-space: nowrap;
+  }
+  header > * {
+    width: 100%;
+  }
+  header {
+    margin-bottom: 18px;
+  }
+}

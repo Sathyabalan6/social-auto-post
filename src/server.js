@@ -1,7 +1,7 @@
 const express = require("express");
 const helmet = require("helmet");
 const path = require("node:path");
-function createApp() {
+function createApp(root) {
   const app = express();
   app.use(helmet(), (req, res, next) => {
     if (
@@ -14,6 +14,7 @@ function createApp() {
     next();
   });
   app.get("/healthz", (_, res) => res.json({ ok: true }));
+  require("./api")(app, root);
   app.use(
     express.static(path.resolve(__dirname, "../dist"), { index: "index.html" }),
   );
