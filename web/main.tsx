@@ -1,6 +1,8 @@
 import React, { useState as state, useEffect, useRef } from "react";
 import { createRoot } from "react-dom/client";
 import "./style.css";
+import * as vault from "./offline";
+if ("serviceWorker" in navigator) navigator.serviceWorker.register("/sw.js");
 import { Reports, Importer } from "./Reports";
 import { Agenda, today } from "./Agenda";
 type Data = Record<string, any>;
@@ -101,6 +103,9 @@ function App() {
     [arch, archive] = state(false),
     [edit, open] = state<Row | null>(null),
     [dark, theme] = state(localStorage.theme === "dark");
+  const [online, connected] = state(true),
+    [pending, queued] = state<Data[]>([]),
+    [conflict, compare] = state<Data | null>(null);
   const dialog = useRef<HTMLDialogElement>(null);
   const [alerts, notify] = state<Data[]>([]);
   useEffect(() => {
@@ -121,6 +126,7 @@ function App() {
     current = clients.find((r) => r.id === scope);
   function report(e: Error) {
     if (e.message === "Please sign in") {
+      sessionStorage.removeItem("access");
       login(false);
       set([]);
       open(null);
@@ -129,7 +135,35 @@ function App() {
   }
   async function load() {
     try {
-      set(await api("records"));
+      const access = await api("access");
+      sessionStorage.access = JSON.stringify(access);
+      connected(true);
+      const local = await vault.read();
+      while (local.pending.length) {
+        const op = local.pending[0];
+        try {
+          await api("records", op);
+        } catch (e) {
+          if (e instanceof TypeError) throw e;
+          if ((e as Error).message === "Please sign in") throw e;
+          const server = (await api("records")).find(
+            (r: Row) => r.id === op.id,
+          );
+          compare({ op, server });
+          queued(local.pending);
+          set(local.rows);
+          login(true);
+          err((e as Error).message);
+          return;
+        }
+        local.pending.shift();
+        await vault.write(local);
+      }
+      queued([]);
+      compare(null);
+      const fresh = await api("records");
+      await vault.write({ rows: fresh, pending: [] });
+      set(fresh);
       notify(await api("alerts"));
       stats(await api("report"));
       setEvents(await api("events"));
@@ -137,9 +171,33 @@ function App() {
       login(true);
       err("");
     } catch (e) {
+      if (e instanceof TypeError) {
+        connected(false);
+        try {
+          const local = await vault.read();
+          if (local.rows.length) {
+            set(local.rows);
+            queued(local.pending);
+            login(true);
+            err("");
+            return;
+          }
+        } catch {}
+      }
       report(e as Error);
     }
   }
+  useEffect(() => {
+    const sync = () => load();
+    window.addEventListener("online", sync);
+    const timer = setInterval(() => {
+      if (!online || (pending.length && !conflict)) sync();
+    }, 15000);
+    return () => {
+      window.removeEventListener("online", sync);
+      clearInterval(timer);
+    };
+  }, [online, pending, conflict]);
   useEffect(() => {
     load();
     const key = (e: KeyboardEvent) => {
@@ -189,7 +247,26 @@ function App() {
   }
   async function save(r: Row) {
     try {
-      await api("records", { ...r, op: crypto.randomUUID() });
+      if (conflict) return err("Resolve the pending edit first");
+      const op = { ...r, op: crypto.randomUUID() };
+      try {
+        if (pending.length) throw new TypeError();
+        await api("records", op);
+      } catch (e) {
+        if (!(e instanceof TypeError)) throw e;
+        const local = await vault.read();
+        local.pending.push(op);
+        local.rows = [
+          ...local.rows.filter((v: Row) => v.id !== r.id),
+          { ...r, version: r.version + 1 },
+        ];
+        await vault.write(local);
+        queued(local.pending);
+        set(local.rows);
+        connected(false);
+        open(null);
+        return;
+      }
       open(null);
       await load();
     } catch (e) {
@@ -348,7 +425,12 @@ function App() {
           </button>
           <button
             onClick={async () => {
+              if (pending.length || !online)
+                return err(
+                  "Reconnect and resolve pending edits before sign out",
+                );
               await api("logout", {});
+              await vault.clear();
               location.reload();
             }}
           >
@@ -387,6 +469,42 @@ function App() {
             ))}
           </select>
         </header>
+        {(!online || pending.length > 0) && (
+          <article>
+            {online ? "Connected" : "Offline · records only"} · {pending.length}{" "}
+            pending <button onClick={load}>Retry sync</button>
+          </article>
+        )}
+        {conflict && (
+          <article>
+            <h2>Review pending edit</h2>
+            <p>Local {JSON.stringify(conflict.op.data)}</p>
+            <p>Server {JSON.stringify(conflict.server?.data)}</p>
+            <button
+              onClick={async () => {
+                const local = await vault.read();
+                local.pending.shift();
+                await vault.write(local);
+                await load();
+              }}
+            >
+              Discard this local edit
+            </button>
+            {conflict.server && (
+              <button
+                onClick={async () => {
+                  const local = await vault.read();
+                  local.pending[0].version = conflict.server.version;
+                  local.pending[0].op = crypto.randomUUID();
+                  await vault.write(local);
+                  await load();
+                }}
+              >
+                Apply local over this version
+              </button>
+            )}
+          </article>
+        )}
         {q && (
           <article>
             <small>Across all clients</small>

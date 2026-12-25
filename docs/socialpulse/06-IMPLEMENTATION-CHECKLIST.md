@@ -96,15 +96,15 @@ Status: **in progress**. This is the master backlog and definition of done, not 
 
 ## Phase 7 — PWA, offline records, reliability and release
 - [ ] P7-01 Design PWA cache/outbox early (Phase 1), finish service worker/manifest/installable app; document local secure-origin constraints.
-- [ ] P7-02 Persist selected record cache and queued offline edits in IndexedDB; survive reload when local backend is unavailable.
-- [ ] P7-03 Idempotent operation replay and optimistic version conflict UI; avoid duplicate creations/edits or silent losses.
-- [ ] P7-04 Visible network/backend/sync status, reconnect/retry, auth expiration handling; offline media transfer not claimed.
+- [x] P7-02 Persist selected record cache and queued offline edits in IndexedDB; survive reload when local backend is unavailable.
+- [x] P7-03 Idempotent operation replay and optimistic version conflict UI; avoid duplicate creations/edits or silent losses.
+- [x] P7-04 Visible network/backend/sync status, reconnect/retry, auth expiration handling; offline media transfer not claimed.
 - [ ] P7-05 Protect private API/asset access/cache; loopback default; validate upload paths, tokens/secrets, input/notes.
-- [ ] P7-06 Document consistent manual backup/restore + test with synthetic data.
+- [x] P7-06 Document consistent manual backup/restore + test with synthetic data.
 - [ ] P7-07 End-to-end local acceptance tests and source-migration tests pass; run lints/typecheck/build with exact commands.
 - [ ] P7-08 Visual test desktop/mobile light/dark flows; keyboard operations, responsive no overflow, loading/error/empty states.
 - [ ] P7-09 Validate local setup on Windows or document test limitation; clear README with run, build, data path, optional Google setup and limitations.
-- [ ] P7-10 Repeat exclusion tests: no social publishing, SEO, social OAuth, destructive age cleanup; client/CEO accounts not introduced.
+- [x] P7-10 Repeat exclusion tests: no social publishing, SEO, social OAuth, destructive age cleanup; client/CEO accounts not introduced.
 - [ ] P7-11 Operator approves migration/production switch separately; retain rollback files and check migration report.
 - [ ] P7-12 Final report: features, test evidence, unverified live API/OS limitations and blockers; checklist updated honestly.
 **Gate:** local-first marketing workspace passes the acceptance scenario; live Google Calendar validation tracked separately if unavailable.

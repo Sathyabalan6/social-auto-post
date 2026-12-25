@@ -73,6 +73,36 @@ test("desktop and mobile client flow", { timeout: 40000 }, async (t) => {
   assert.ok(
     (await require("pdf-lib").PDFDocument.load(pdf)).getPageCount() > 1,
   );
+  await click("Overview");
+  await page.evaluate(() => navigator.serviceWorker.ready.then(() => true));
+  await page.context().setOffline(true);
+  await click("Edit");
+  await page.getByLabel("Name", { exact: true }).fill("Offline studio");
+  await click("Save");
+  await page.getByText(/1 pending/).waitFor();
+  await page.reload();
+  await page.getByRole("heading", { name: "Offline studio" }).waitFor();
+  await page.context().setOffline(false);
+  await page.getByText(/1 pending/).waitFor({ state: "hidden" });
+  assert.equal(
+    require("../src/store").get(db, client).data.name,
+    "Offline studio",
+  );
+  assert.equal(require("../src/store").get(db, client).version, 2);
+  await page.context().setOffline(true);
+  await click("Edit");
+  await page.getByLabel("Name", { exact: true }).fill("Local change");
+  await click("Save");
+  await page.getByText(/1 pending/).waitFor();
+  require("../src/store").save(db, {
+    ...require("../src/store").get(db, client),
+    data: { name: "Server change" },
+    op: crypto.randomUUID(),
+  });
+  await page.context().setOffline(false);
+  await page.getByText("Review pending edit").waitFor();
+  await click("Discard this local edit");
+  await page.getByRole("heading", { name: "Server change" }).waitFor();
   await click("Sign out");
   await page.getByLabel("Operator password").waitFor();
 });

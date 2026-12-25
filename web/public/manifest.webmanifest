@@ -1,0 +1,9 @@
+{
+  "name": "SocialPulse Workspace",
+  "short_name": "SocialPulse",
+  "start_url": "/",
+  "display": "standalone",
+  "background_color": "#f5f6fa",
+  "theme_color": "#414fd0",
+  "icons": [{ "src": "/pulse.svg", "sizes": "any", "type": "image/svg+xml" }]
+}

@@ -49,7 +49,7 @@ Update proposed decisions when confirmed. Record dates, rationale, consequences;
 | 4 Notes/reminders/sync | In progress | See evidence below |
 | 5 Targets/campaign/billing | In progress | See evidence below |
 | 6 Reports/productivity | In progress | See evidence below |
-| 7 PWA/release | Not started | — |
+| 7 PWA/release | In progress | See evidence below |
 
 ## Log template (append after each work session)
 - Date / phase / checklist IDs:
@@ -100,3 +100,6 @@ npm run build and npm test 8/8. Verified 10000 minus 4000, complete payment, ove
 
 ## Phase 6
 npm run build passed. npm test 9/9 including atomic dry run, duplicate rollback, missing vs zero, date filtering, 36 synthetic snapshots in a Chrome A4 PDF reopened by pdf-lib (>1 page), billing hidden by default. Dashboard and print share the same DOM and query. PDF uses browser print dialog. Visual clipping review, actual spreadsheet fixtures, widget customization, global keyboard and bulk JSON tests pending. PapaParse, read-excel-file, pdf-lib and idb-keyval MIT, verify via lock.
+
+## Phase 7
+npm run build and npm test 9/9. Chrome offline reload, single replay version increment, intentional concurrent server edit and explicit discard verified. AES-GCM encrypted IndexedDB records, key scoped to tab and session. Single tab only. Synthetic SQLite backup and restore validated 4 originals + 4 previews. SHA256 compared against original legacy manifest again, unchanged. Install prompt, full visual review, clean install and live switch pending. No approved live writes.

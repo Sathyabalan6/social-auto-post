@@ -41,6 +41,17 @@ module.exports = function (app, root = home) {
       return res.sendStatus(401);
     next();
   });
+  app.get("/api/access", (_, res) => {
+    const { salt, hash } = db.prepare("select * from owner").get();
+    res.json({
+      expires,
+      workspace: salt,
+      secret: crypto
+        .createHmac("sha256", hash)
+        .update("socialpulse local records v1")
+        .digest("base64"),
+    });
+  });
   app.post("/api/logout", (_, res) => {
     session = null;
     res.clearCookie("pulse", { path: "/api" }).json({});

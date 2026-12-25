@@ -106,4 +106,10 @@ test("draft, outcomes, file revisions and persistent byte ranges", async (t) => 
       fs.readFileSync(root + "/" + row.name),
     );
   reopened.close();
+  const snapshot = require("../scripts/snapshot");
+  assert.equal(await snapshot(root, root + "/backup"), 8);
+  assert.equal(await snapshot(root + "/backup", root + "/restored", true), 8);
+  const restored = require("../src/store").open(root + "/restored");
+  assert.equal(restored.prepare("select count(*) n from files").get().n, 4);
+  restored.close();
 });
