@@ -12,7 +12,22 @@ const text = z.string().max(30000),
 const common = { name, archived: z.boolean().optional() };
 const fields = (...keys) =>
   Object.fromEntries(keys.map((k) => [k, text.optional()]));
+const optionalTime = z
+  .union([z.literal(""), z.iso.datetime({ local: true })])
+  .optional();
 const schemas = {
+  Task: z.strictObject({
+    ...common,
+    type: name,
+    planned: optionalTime,
+    completed: optionalTime,
+    ...fields("description"),
+  }),
+  Festival: z.strictObject({
+    ...common,
+    day: z.iso.date(),
+    ...fields("description"),
+  }),
   Content: z.strictObject({
     ...common,
     ...fields(

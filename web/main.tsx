@@ -1,6 +1,7 @@
 import React, { useState as state, useEffect, useRef } from "react";
 import { createRoot } from "react-dom/client";
 import "./style.css";
+import { Agenda, today } from "./Agenda";
 type Data = Record<string, any>;
 type Row = {
   kind: string;
@@ -14,6 +15,8 @@ const tabs = [
   "Client",
   "Timeline",
   "Calendar",
+  "Task",
+  "Festival",
   "Content",
   "Publication",
   "Media",
@@ -25,6 +28,8 @@ const tabs = [
   "Workflow",
 ];
 const forms: Record<string, string> = {
+  Task: "name type description planned completed",
+  Festival: "name day description",
   Content:
     "name type description caption hashtags contributors platforms planned workflow approval feedback",
   Publication: "name content platform outcome actual url",
@@ -75,6 +80,7 @@ function App() {
     [edit, open] = state<Row | null>(null),
     [dark, theme] = state(localStorage.theme === "dark");
   const dialog = useRef<HTMLDialogElement>(null);
+  const [events, setEvents] = state<Data[]>([]);
   const [files, setFiles] = state<Data[]>([]),
     [progress, percent] = state(""),
     [month, filterMonth] = state(""),
@@ -92,6 +98,7 @@ function App() {
   async function load() {
     try {
       set(await api("records"));
+      setEvents(await api("events"));
       setFiles(await api("files"));
       login(true);
       err("");
@@ -341,7 +348,27 @@ function App() {
             </button>
           )}
         </section>
-        {page === "Media" ? (
+        {["Timeline", "Calendar"].includes(page) ? (
+          <Agenda
+            timeline={page === "Timeline"}
+            events={events.filter(
+              (e) =>
+                (!scope || scope === e.client) &&
+                e.title.toLowerCase().includes(q.toLowerCase()),
+            )}
+            clients={clients}
+            view={(id) => open(rows.find((r) => r.id === id)!)}
+            add={(day) => add("Task", { planned: day + "T09:00" })}
+            move={(id, day) => {
+              const r = rows.find((r) => r.id === id);
+              if (r?.data.planned)
+                save({
+                  ...r,
+                  data: { ...r.data, planned: day + r.data.planned.slice(10) },
+                });
+            }}
+          />
+        ) : page === "Media" ? (
           <>
             <section>
               <input
@@ -451,6 +478,15 @@ function App() {
                           </p>
                         ))}
                     </>
+                  )}
+                  {page === "Task" && !r.data.completed && (
+                    <button
+                      onClick={() =>
+                        save({ ...r, data: { ...r.data, completed: today() } })
+                      }
+                    >
+                      Complete
+                    </button>
                   )}
                   {page === "Client" && !scope && (
                     <button
@@ -568,15 +604,17 @@ function App() {
                   <input
                     required={["name", "position"].includes(k)}
                     type={
-                      ["planned", "actual"].includes(k)
-                        ? "datetime-local"
-                        : k === "position"
-                          ? "number"
-                          : k === "website"
-                            ? "url"
-                            : ["email", "color"].includes(k)
-                              ? k
-                              : "text"
+                      k === "day"
+                        ? "date"
+                        : ["planned", "actual", "completed"].includes(k)
+                          ? "datetime-local"
+                          : k === "position"
+                            ? "number"
+                            : k === "website"
+                              ? "url"
+                              : ["email", "color"].includes(k)
+                                ? k
+                                : "text"
                     }
                     value={d[k] ?? (k === "color" ? "#4058da" : "")}
                     onChange={(e) =>

@@ -45,6 +45,9 @@ module.exports = function (app, root = home) {
     session = null;
     res.clearCookie("pulse", { path: "/api" }).json({});
   });
+  app.get("/api/events", (req, res) =>
+    res.json(require("./events").events(db, req.query.client || null)),
+  );
   app.get("/api/records", (req, res) =>
     res.json(
       db

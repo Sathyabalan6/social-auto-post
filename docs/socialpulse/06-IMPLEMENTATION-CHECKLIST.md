@@ -45,15 +45,15 @@ Status: **in progress**. This is the master backlog and definition of done, not 
 **Gate:** a real test poster and reel with multiple versions can be accessed/downloaded after restart.
 
 ## Phase 3 — Client timeline, calendar, work tracking (FR-02, FR-04, FR-06)
-- [ ] P3-01 Canonical dated-event projection and stable event IDs for content, tasks/activities and later campaign/billing records.
-- [ ] P3-02 Client timeline shows meaningful past lifecycle events with dates, filters, previews and source links.
-- [ ] P3-03 Ensure planned dates vs actual publication/completion events are distinct and timeline excludes unrelated clients.
-- [ ] P3-04 Master and per-client calendars read the same canonical records; day/week/month views.
+- [x] P3-01 Canonical dated-event projection and stable event IDs for content, tasks/activities and later campaign/billing records.
+- [x] P3-02 Client timeline shows meaningful past lifecycle events with dates, filters, previews and source links.
+- [x] P3-03 Ensure planned dates vs actual publication/completion events are distinct and timeline excludes unrelated clients.
+- [x] P3-04 Master and per-client calendars read the same canonical records; day/week/month views.
 - [ ] P3-05 Client colors/type/status filters, clear planned vs actual labels and visually distinguish overdue/completed.
 - [ ] P3-06 Click-to-open/create record from calendar, drag editable planned events to reschedule the underlying record.
-- [ ] P3-07 Task/activity creation and completion for shoots, meetings, festivals and other activities; client/context links.
+- [x] P3-07 Task/activity creation and completion for shoots, meetings, festivals and other activities; client/context links.
 - [ ] P3-08 Indian festival/special day list, editable verified dates and filters; distinguish full-day dates.
-- [ ] P3-09 Test timezone/local midnight/month boundary behaviour and three views update from one edit.
+- [x] P3-09 Test timezone/local midnight/month boundary behaviour and three views update from one edit.
 **Gate:** one content update changes client timeline/calendar, master calendar and source with no duplicated manual record.
 
 ## Phase 4 — Notes and reminders; Google Calendar one-way sync (FR-07, FR-08, FR-09)

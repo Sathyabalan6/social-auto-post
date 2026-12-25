@@ -1,0 +1,74 @@
+const ist = (stamp = Date.now()) =>
+  new Date(new Date(stamp).getTime() + 19800000).toISOString().slice(0, 16);
+function events(db, scope) {
+  const list = [],
+    records = db
+      .prepare(
+        "select * from records where client is not null and (? is null or client=?)",
+      )
+      .all(scope, scope)
+      .map((r) => ({ ...r, data: JSON.parse(r.data) }));
+  const published = new Set(
+    records
+      .filter(
+        (r) =>
+          r.kind === "Publication" &&
+          !r.data.archived &&
+          r.data.outcome === "Published",
+      )
+      .map((r) => r.data.content),
+  );
+  for (const r of records) {
+    const d = r.data;
+    if (d.archived) continue;
+    const status =
+      d.workflow || d.outcome || (d.completed ? "Completed" : "Open");
+    function emit(label, time, key = label, extra = {}) {
+      if (time)
+        list.push({
+          id: r.id + ":" + key,
+          source: r.id,
+          client: r.client,
+          type: d.type || r.kind,
+          status,
+          label,
+          time,
+          title: d.name,
+          ...extra,
+        });
+    }
+    emit("Created", ist(r.created));
+    emit("Planned", d.planned, "plan", {
+      editable: true,
+      done: !!d.completed || published.has(r.id),
+    });
+    emit("Completed", d.completed);
+    emit(d.outcome, d.actual, "actual");
+    emit("Festival", d.day);
+    if (r.kind === "Content") {
+      let previous = {};
+      for (const c of db
+        .prepare("select * from changes where record=? order by version")
+        .all(r.id)) {
+        const item = JSON.parse(c.data);
+        for (const field of ["approval", "feedback"])
+          if (item[field] && item[field] !== previous[field])
+            emit(
+              field === "approval" ? item[field] : "Feedback",
+              ist(c.stamp),
+              field + c.version,
+              { detail: item[field] },
+            );
+        previous = item;
+      }
+    }
+    for (const f of db.prepare("select * from files where record=?").all(r.id))
+      emit("Uploaded", ist(f.created), f.id, {
+        file: f.id,
+        detail: f.name,
+        mime: f.mime,
+      });
+  }
+  return list.sort((a, b) => a.time.localeCompare(b.time));
+}
+module.exports = { events, ist };
