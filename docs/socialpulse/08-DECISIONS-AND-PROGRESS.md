@@ -47,7 +47,7 @@ Update proposed decisions when confirmed. Record dates, rationale, consequences;
 | 2 Content/assets | In progress | See evidence below |
 | 3 Timeline/calendar/tasks | In progress | See evidence below |
 | 4 Notes/reminders/sync | In progress | See evidence below |
-| 5 Targets/campaign/billing | Not started | — |
+| 5 Targets/campaign/billing | In progress | See evidence below |
 | 6 Reports/productivity | Not started | — |
 | 7 PWA/release | Not started | — |
 
@@ -94,3 +94,6 @@ npm run build and npm test 6/6. India midnight, master/client equality, task com
 
 ## Phase 4
 npm run build and npm test 7/7. Synthetic linked reminder catch-up, read persistence, reschedule and cancellation. A duplicate overdue alert on standalone reminders was fixed. Test-only calendar adapter verifies retry, stable reschedule ID, minimal data, remote edit isolation and delete. No Google connection, transport, user settings or live authorization yet. Notes use safe text formatting and checkbox parsing. Full attachment and UI verification pending.
+
+## Phase 5
+npm run build and npm test 8/8. Verified 10000 minus 4000, complete payment, overpayment rejection, INR budget separate from outstanding, two publication records for one delivery, month boundary, absent versus zero target, due and renewal alerts. Campaign activity links pending. Display assumes two decimal currency units.

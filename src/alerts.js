@@ -10,6 +10,8 @@ function reconcile(db, now = Date.now()) {
       (e.time.length === 10 ? e.time + "T09:00" : e.time) + "+05:30",
     );
     const rules = [[e.label, time - e.lead * 60000]];
+    if (e.label === "Payment due")
+      rules.push(["Payment overdue", time + 15 * 3600000]);
     if (e.editable && e.kind !== "Reminder")
       rules.push(["Overdue", time + 60000]);
     if (e.approval === "Pending")

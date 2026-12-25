@@ -23,12 +23,21 @@ const tabs = [
   "Note",
   "Campaign",
   "Reminder",
+  "Contract",
+  "Target",
   "Billing",
+  "Payment",
   "Analytics",
   "Workflow",
 ];
 const forms: Record<string, string> = {
   Note: "name type day body pinned",
+  Contract: "name services start end renewal description lead",
+  Target: "name type month quantity lead",
+  Campaign:
+    "name objective platform start end budget currency status description",
+  Billing: "name currency amount due lead",
+  Payment: "name bill amount day",
   Reminder: "name type planned lead",
   Task: "name type description planned completed lead",
   Festival: "name day description lead",
@@ -40,6 +49,7 @@ const forms: Record<string, string> = {
   Workflow: "name category position",
 };
 const options: Record<string, string[]> = {
+  status: ["Planned", "Active", "Paused", "Complete"],
   outcome: ["Published", "Failed", "Removed"],
   approval: ["Pending", "Approved", "Corrections", "Not required"],
   category: ["Draft", "Review", "Corrections", "Approved", "Complete"],
@@ -48,6 +58,10 @@ const labels: Record<string, string> = {
   handles: "Social handles and URLs",
   colors: "Brand colours",
   color: "Calendar colour",
+  amount: "Amount in minor units (paise for INR)",
+  budget: "Budget in minor units",
+  currency: "Currency code (INR, USD, …)",
+  bill: "Obligation",
   lead: "Remind minutes before (default 30)",
   body: "Notes · # heading, - list, [ ] task, [x] done",
   position: "Display order",
@@ -93,6 +107,7 @@ function App() {
     );
     return () => clearInterval(timer);
   }, [auth]);
+  const [summary, stats] = state<Data>({});
   const [events, setEvents] = state<Data[]>([]);
   const [files, setFiles] = state<Data[]>([]),
     [progress, percent] = state(""),
@@ -112,6 +127,7 @@ function App() {
     try {
       set(await api("records"));
       notify(await api("alerts"));
+      stats(await api("report"));
       setEvents(await api("events"));
       setFiles(await api("files"));
       login(true);
@@ -196,6 +212,7 @@ function App() {
         : a.data.position - b.data.position,
     );
   const choices: Record<string, string> = {
+    bill: "Billing",
     workflow: "Workflow",
     content: "Content",
   };
@@ -598,6 +615,36 @@ function App() {
                         Create {kind}
                       </button>
                     ))}
+                  {summary.bills
+                    ?.filter(
+                      (b: Data) =>
+                        b.id === r.id ||
+                        (r.kind === "Client" && b.client === r.id),
+                    )
+                    .map((b: Data) => (
+                      <p key={b.id}>
+                        {b.data.name} ·{" "}
+                        {b.balance
+                          ? b.data.due < today().slice(0, 10)
+                            ? "Overdue"
+                            : "Outstanding"
+                          : "Paid"}{" "}
+                        · {b.data.currency} {b.balance / 100}
+                      </p>
+                    ))}
+                  {summary.targets
+                    ?.filter(
+                      (b: Data) =>
+                        b.id === r.id ||
+                        (r.kind === "Client" && b.client === r.id),
+                    )
+                    .map((b: Data) => (
+                      <p key={b.id}>
+                        {b.data.month} · {b.data.type} · {b.count}/
+                        {b.data.quantity} ·{" "}
+                        {b.percent == null ? "N/A" : b.percent + "%"}
+                      </p>
+                    ))}
                   {page === "Task" && !r.data.completed && (
                     <button
                       onClick={() =>
@@ -729,17 +776,25 @@ function App() {
                   <input
                     required={["name", "position"].includes(k)}
                     type={
-                      k === "day"
-                        ? "date"
-                        : ["planned", "actual", "completed"].includes(k)
-                          ? "datetime-local"
-                          : ["position", "lead"].includes(k)
-                            ? "number"
-                            : k === "website"
-                              ? "url"
-                              : ["email", "color"].includes(k)
-                                ? k
-                                : "text"
+                      k === "month"
+                        ? "month"
+                        : ["day", "start", "end", "renewal", "due"].includes(k)
+                          ? "date"
+                          : ["planned", "actual", "completed"].includes(k)
+                            ? "datetime-local"
+                            : [
+                                  "amount",
+                                  "budget",
+                                  "quantity",
+                                  "position",
+                                  "lead",
+                                ].includes(k)
+                              ? "number"
+                              : k === "website"
+                                ? "url"
+                                : ["email", "color"].includes(k)
+                                  ? k
+                                  : "text"
                     }
                     value={d[k] ?? (k === "color" ? "#4058da" : "")}
                     onChange={(e) =>

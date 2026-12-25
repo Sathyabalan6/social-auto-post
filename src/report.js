@@ -1,0 +1,71 @@
+function report(records, from, to, type = "") {
+  const list = (kind) =>
+    records.filter((r) => r.kind === kind && !r.data.archived);
+  const within = (date) =>
+    date && date.slice(0, 10) >= from && date.slice(0, 10) <= to;
+  const content = list("Content").filter((r) => !type || r.data.type === type);
+  const publications = list("Publication")
+    .filter(
+      (r) =>
+        r.data.outcome === "Published" &&
+        content.some((c) => c.id === r.data.content),
+    )
+    .sort((a, b) => a.data.actual.localeCompare(b.data.actual));
+  const first = content.map((c) => ({
+    ...c,
+    delivered: publications.find((p) => p.data.content === c.id)?.data.actual,
+  }));
+  const targets = list("Target")
+    .filter((t) => !type || type === t.data.type)
+    .map((t) => {
+      const count = first.filter(
+        (c) =>
+          c.client === t.client &&
+          c.data.type === t.data.type &&
+          c.delivered?.startsWith(t.data.month),
+      ).length;
+      return {
+        ...t,
+        count,
+        percent: t.data.quantity
+          ? Math.round((count * 100) / t.data.quantity)
+          : null,
+      };
+    });
+  const bills = list("Billing").map((b) => {
+    const paid = list("Payment")
+      .filter((p) => p.data.bill === b.id)
+      .reduce((s, p) => s + p.data.amount, 0);
+    return { ...b, paid, balance: b.data.amount - paid };
+  });
+  const delivered = first.filter((c) => within(c.delivered));
+  const planned = content.filter((c) => within(c.data.planned));
+  const active = list("Campaign").filter(
+    (r) =>
+      r.data.status === "Active" && r.data.start <= to && r.data.end >= from,
+  );
+  const totals = (items, value) =>
+    items.reduce((s, r) => {
+      const k = r.data.currency;
+      s[k] = (s[k] || 0) + value(r);
+      return s;
+    }, {});
+  return {
+    targets,
+    bills,
+    delivered,
+    planned,
+    active,
+    budgets: totals(active, (r) => r.data.budget),
+    outstanding: totals(bills, (r) => r.balance),
+    publications: publications.filter((p) => within(p.data.actual)),
+    pending: content.filter((c) => c.data.approval === "Pending"),
+  };
+}
+function all(db) {
+  return db
+    .prepare("select * from records")
+    .all()
+    .map((r) => ({ ...r, data: JSON.parse(r.data) }));
+}
+module.exports = { report, all };

@@ -71,12 +71,12 @@ Status: **in progress**. This is the master backlog and definition of done, not 
 **Gate:** reminders work on local app; simulated calendar sync reconciles once and never posts socially.
 
 ## Phase 5 — Contracts, targets, basic campaigns and billing (FR-01, FR-10, FR-11)
-- [ ] P5-01 Client contracts/services, start/end/renewal dates, renewal alerts, timeline/calendar.
-- [ ] P5-02 Monthly client/content-type targets with validation for period and count; calculate progress.
+- [x] P5-01 Client contracts/services, start/end/renewal dates, renewal alerts, timeline/calendar.
+- [x] P5-02 Monthly client/content-type targets with validation for period and count; calculate progress.
 - [ ] P5-03 Basic campaign name/objective/platform/dates/budget/status/notes; linked client/activity; no ad API.
-- [ ] P5-04 Basic payment obligations, due dates, partial/complete payments, currency minor-unit accounting, outstanding views.
-- [ ] P5-05 Due/overdue payments, contract expiry and target shortfall notifications; dates in client/master calendar.
-- [ ] P5-06 Verify partial payment arithmetic, monthly boundaries, target absent vs zero, budget vs spend labels.
+- [x] P5-04 Basic payment obligations, due dates, partial/complete payments, currency minor-unit accounting, outstanding views.
+- [x] P5-05 Due/overdue payments, contract expiry and target shortfall notifications; dates in client/master calendar.
+- [x] P5-06 Verify partial payment arithmetic, monthly boundaries, target absent vs zero, budget vs spend labels.
 **Gate:** client profile reflects real deliverables, due items, budget and payment status without full accounting.
 
 ## Phase 6 — Performance, dashboard, reporting & productivity (FR-12, FR-13, FR-14)

@@ -8,6 +8,7 @@ function events(db, scope) {
       )
       .all(scope, scope)
       .map((r) => ({ ...r, data: JSON.parse(r.data) }));
+  const summary = require("./report").report(records, "0000", "9999");
   const published = new Set(
     records
       .filter(
@@ -49,7 +50,31 @@ function events(db, scope) {
     emit("Completed", d.completed);
     emit(d.outcome, d.actual, "actual");
     if (r.kind === "Note") emit("Note", d.day);
-    else emit("Festival", d.day, "day", { notify: true });
+    else if (r.kind === "Festival")
+      emit("Festival", d.day, "day", { notify: true });
+    else if (r.kind === "Payment") emit("Payment", d.day);
+    emit("Start", d.start);
+    emit("End", d.end, "end", { notify: r.kind === "Contract" });
+    emit("Renewal", d.renewal, "renewal", { notify: true });
+    if (d.due)
+      emit("Payment due", d.due, "due", {
+        notify: true,
+        done: !summary.bills.find((b) => b.id === r.id)?.balance,
+      });
+    if (
+      r.kind === "Target" &&
+      summary.targets.find((t) => t.id === r.id)?.count < d.quantity
+    ) {
+      const last = new Date(
+        Date.UTC(+d.month.slice(0, 4), +d.month.slice(5), 0),
+      )
+        .toISOString()
+        .slice(0, 10);
+      emit("Below target", last, "target", {
+        notify: true,
+        lead: d.lead ?? 4320,
+      });
+    }
     if (r.kind === "Content") {
       let previous = {};
       for (const c of db

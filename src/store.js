@@ -16,7 +16,48 @@ const optionalTime = z
   .union([z.literal(""), z.iso.datetime({ local: true })])
   .optional();
 const lead = z.int().min(0).max(525600).optional();
+const money = z.int().min(0).max(1000000000000),
+  currency = z.string().regex(/^[A-Z]{3}$/),
+  period = { start: z.iso.date(), end: z.iso.date() };
 const schemas = {
+  Contract: z.strictObject({
+    ...common,
+    ...period,
+    services: name,
+    renewal: z.iso.date(),
+    lead,
+    ...fields("description"),
+  }),
+  Target: z.strictObject({
+    ...common,
+    type: name,
+    month: z.string().regex(/^\d{4}-(0[1-9]|1[0-2])$/),
+    quantity: z.int().min(0),
+    lead,
+  }),
+  Campaign: z.strictObject({
+    ...common,
+    ...period,
+    budget: money,
+    currency,
+    objective: name,
+    platform: name,
+    status: z.enum(["Active", "Paused", "Complete", "Planned"]),
+    ...fields("description"),
+  }),
+  Billing: z.strictObject({
+    ...common,
+    due: z.iso.date(),
+    currency,
+    amount: money,
+    lead,
+  }),
+  Payment: z.strictObject({
+    ...common,
+    bill: id,
+    day: z.iso.date(),
+    amount: money.positive(),
+  }),
   Note: z.strictObject({
     ...common,
     body: text,
@@ -229,6 +270,44 @@ function save(db, input) {
     const content = get(db, data.content);
     if (content?.kind !== "Content" || content.client !== client)
       fail("Invalid creative");
+  }
+  if (data.start > data.end) fail("End precedes start");
+  if (
+    kind === "Target" &&
+    !data.archived &&
+    db
+      .prepare(
+        "select 1 from records where client=? and id!=? and kind='Target' and json_extract(data,'$.month')=? and json_extract(data,'$.type')=? and coalesce(json_extract(data,'$.archived'),0)=0",
+      )
+      .get(client, key, data.month, data.type)
+  )
+    fail("Target already exists");
+  if (kind === "Billing" || kind === "Payment") {
+    const bill = kind === "Billing" ? key : data.bill;
+    const obligation =
+      kind === "Billing" ? { kind, client, data } : get(db, bill);
+    if (
+      obligation?.kind !== "Billing" ||
+      obligation.client !== client ||
+      (kind === "Payment" && obligation.data.archived)
+    )
+      fail("Invalid obligation");
+    const paid = db
+      .prepare(
+        "select coalesce(sum(json_extract(data,'$.amount')),0) n from records where kind='Payment' and id!=? and json_extract(data,'$.bill')=? and coalesce(json_extract(data,'$.archived'),0)=0",
+      )
+      .get(key, bill).n;
+    if (
+      paid + (kind === "Payment" && !data.archived ? data.amount : 0) >
+      obligation.data.amount
+    )
+      fail("Amount exceeds outstanding balance");
+    if (
+      kind === "Billing" &&
+      paid &&
+      (data.archived || old.data.currency !== data.currency)
+    )
+      fail("Existing payments depend on this bill");
   }
   const now = new Date().toISOString();
   db.prepare(

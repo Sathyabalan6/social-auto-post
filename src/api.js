@@ -59,6 +59,14 @@ module.exports = function (app, root = home) {
   app.post("/api/records", (req, res) =>
     res.json(transaction(db, () => save(db, req.body))),
   );
+  app.get("/api/report", (req, res) => {
+    const { report, all } = require("./report");
+    const { from = "0000", to = "9999", client, type } = req.query;
+    const records = all(db).filter(
+      (r) => !client || client === r.client || client === r.id,
+    );
+    res.json(report(records, from, to, type));
+  });
   const tick = () => transaction(db, () => require("./alerts").reconcile(db));
   app.locals.tick = tick;
   app.get("/api/alerts", (_, res) => res.json(tick()));
