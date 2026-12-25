@@ -20,8 +20,16 @@ function createApp(root) {
   );
   return app;
 }
-if (require.main === module)
-  createApp().listen(3210, "127.0.0.1", () =>
-    console.log("http://127.0.0.1:3210"),
-  );
+if (require.main === module) {
+  const app = createApp();
+  app.locals.tick();
+  setInterval(() => {
+    try {
+      app.locals.tick();
+    } catch {
+      console.error("Local reminder check failed");
+    }
+  }, 30000).unref();
+  app.listen(3210, "127.0.0.1", () => console.log("http://127.0.0.1:3210"));
+}
 module.exports = { createApp };

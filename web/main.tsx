@@ -28,10 +28,12 @@ const tabs = [
   "Workflow",
 ];
 const forms: Record<string, string> = {
-  Task: "name type description planned completed",
-  Festival: "name day description",
+  Note: "name type day body pinned",
+  Reminder: "name type planned lead",
+  Task: "name type description planned completed lead",
+  Festival: "name day description lead",
   Content:
-    "name type description caption hashtags contributors platforms planned workflow approval feedback",
+    "name type description caption hashtags contributors platforms planned workflow approval feedback lead",
   Publication: "name content platform outcome actual url",
   Client:
     "name industry description contact email phone website handles color colors fonts guidelines services logo",
@@ -46,6 +48,8 @@ const labels: Record<string, string> = {
   handles: "Social handles and URLs",
   colors: "Brand colours",
   color: "Calendar colour",
+  lead: "Remind minutes before (default 30)",
+  body: "Notes · # heading, - list, [ ] task, [x] done",
   position: "Display order",
   logo: "Logo · PNG, JPEG or WebP up to 280 KB",
 };
@@ -80,6 +84,15 @@ function App() {
     [edit, open] = state<Row | null>(null),
     [dark, theme] = state(localStorage.theme === "dark");
   const dialog = useRef<HTMLDialogElement>(null);
+  const [alerts, notify] = state<Data[]>([]);
+  useEffect(() => {
+    if (!auth) return;
+    const timer = setInterval(
+      () => api("alerts").then(notify).catch(report),
+      30000,
+    );
+    return () => clearInterval(timer);
+  }, [auth]);
   const [events, setEvents] = state<Data[]>([]);
   const [files, setFiles] = state<Data[]>([]),
     [progress, percent] = state(""),
@@ -98,6 +111,7 @@ function App() {
   async function load() {
     try {
       set(await api("records"));
+      notify(await api("alerts"));
       setEvents(await api("events"));
       setFiles(await api("files"));
       login(true);
@@ -175,7 +189,12 @@ function App() {
           .toLowerCase()
           .includes(q.toLowerCase()),
     )
-    .sort((a, b) => a.data.position - b.data.position);
+    .sort((a, b) =>
+      page === "Note"
+        ? Number(!!b.data.pinned) - Number(!!a.data.pinned) ||
+          b.data.day.localeCompare(a.data.day)
+        : a.data.position - b.data.position,
+    );
   const choices: Record<string, string> = {
     workflow: "Workflow",
     content: "Content",
@@ -338,6 +357,42 @@ function App() {
           />
         </header>
         {!edit && notice}
+        <button onClick={() => go("Reminder")}>
+          {
+            alerts.filter(
+              (a) => a.state === "Unread" && (!scope || a.client === scope),
+            ).length
+          }{" "}
+          unread
+        </button>
+        {page === "Reminder" &&
+          alerts
+            .filter((a) => !scope || a.client === scope)
+            .map((a) => (
+              <article key={a.id}>
+                <button
+                  onClick={() => open(rows.find((r) => r.id === a.source)!)}
+                >
+                  {a.summary}
+                </button>{" "}
+                {a.state} ·{" "}
+                {new Date(a.due).toLocaleString("en-IN", {
+                  timeZone: "Asia/Kolkata",
+                })}{" "}
+                {["Read", "Dismissed"].map((state) => (
+                  <button
+                    key={state}
+                    onClick={() =>
+                      api("alerts", { id: a.id, state })
+                        .then(load)
+                        .catch(report)
+                    }
+                  >
+                    {state === "Read" ? "Mark read" : "Dismiss"}
+                  </button>
+                ))}
+              </article>
+            ))}
         {progress}
         <small>{current?.data.name || "Workspace"}</small>
         <section>
@@ -438,9 +493,49 @@ function App() {
                       <p key={k}>
                         <small>{label(k)}</small>
                         <br />
-                        {choices[k]
-                          ? rows.find((o) => o.id === v)?.data.name
-                          : String(v)}
+                        {k === "body"
+                          ? String(v)
+                              .split("\n")
+                              .map((s, i) => (
+                                <span style={{ display: "block" }} key={i}>
+                                  {s.startsWith("# ") ? (
+                                    <strong>{s.slice(2)}</strong>
+                                  ) : s.startsWith("- ") ? (
+                                    "• " + s.slice(2)
+                                  ) : /^\[[ x]\]/.test(s) ? (
+                                    <>
+                                      <input
+                                        type="checkbox"
+                                        checked={s[1] === "x"}
+                                        onChange={() =>
+                                          save({
+                                            ...r,
+                                            data: {
+                                              ...r.data,
+                                              body: String(v)
+                                                .split("\n")
+                                                .map((line, j) =>
+                                                  j === i
+                                                    ? (s[1] === "x"
+                                                        ? "[ ]"
+                                                        : "[x]") + s.slice(3)
+                                                    : line,
+                                                )
+                                                .join("\n"),
+                                            },
+                                          })
+                                        }
+                                      />
+                                      {s.slice(3)}
+                                    </>
+                                  ) : (
+                                    s
+                                  )}
+                                </span>
+                              ))
+                          : choices[k]
+                            ? rows.find((o) => o.id === v)?.data.name
+                            : String(v)}
                       </p>
                     ))}
                   {["Content", "Note"].includes(page) && (
@@ -479,6 +574,30 @@ function App() {
                         ))}
                     </>
                   )}
+                  {page === "Note" &&
+                    ["Task", "Reminder"].map((kind) => (
+                      <button
+                        key={kind}
+                        onClick={() =>
+                          open({
+                            id: crypto.randomUUID(),
+                            kind,
+                            version: 0,
+                            client: r.client,
+                            data: {
+                              name: r.data.name,
+                              type: r.data.type,
+                              source: r.id,
+                              ...(kind === "Task"
+                                ? { description: r.data.body }
+                                : {}),
+                            },
+                          })
+                        }
+                      >
+                        Create {kind}
+                      </button>
+                    ))}
                   {page === "Task" && !r.data.completed && (
                     <button
                       onClick={() =>
@@ -543,7 +662,13 @@ function App() {
             {forms[edit.kind].split(" ").map((k) => (
               <label key={k}>
                 {label(k)}
-                {choices[k] ? (
+                {k === "pinned" ? (
+                  <input
+                    type="checkbox"
+                    checked={!!d[k]}
+                    onChange={(e) => change(k, e.target.checked)}
+                  />
+                ) : choices[k] ? (
                   <select
                     required
                     value={d[k] || ""}
@@ -608,7 +733,7 @@ function App() {
                         ? "date"
                         : ["planned", "actual", "completed"].includes(k)
                           ? "datetime-local"
-                          : k === "position"
+                          : ["position", "lead"].includes(k)
                             ? "number"
                             : k === "website"
                               ? "url"

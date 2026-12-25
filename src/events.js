@@ -30,6 +30,9 @@ function events(db, scope) {
           source: r.id,
           client: r.client,
           type: d.type || r.kind,
+          kind: r.kind,
+          lead: d.lead ?? 30,
+          approval: d.approval,
           status,
           label,
           time,
@@ -38,13 +41,15 @@ function events(db, scope) {
         });
     }
     emit("Created", ist(r.created));
-    emit("Planned", d.planned, "plan", {
+    emit(r.kind === "Reminder" ? "Reminder" : "Planned", d.planned, "plan", {
       editable: true,
+      notify: true,
       done: !!d.completed || published.has(r.id),
     });
     emit("Completed", d.completed);
     emit(d.outcome, d.actual, "actual");
-    emit("Festival", d.day);
+    if (r.kind === "Note") emit("Note", d.day);
+    else emit("Festival", d.day, "day", { notify: true });
     if (r.kind === "Content") {
       let previous = {};
       for (const c of db

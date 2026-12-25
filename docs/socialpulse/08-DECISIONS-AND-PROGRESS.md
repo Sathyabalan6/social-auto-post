@@ -46,7 +46,7 @@ Update proposed decisions when confirmed. Record dates, rationale, consequences;
 | 1 Foundation/clients | In progress | See evidence below |
 | 2 Content/assets | In progress | See evidence below |
 | 3 Timeline/calendar/tasks | In progress | See evidence below |
-| 4 Notes/reminders/sync | Not started | — |
+| 4 Notes/reminders/sync | In progress | See evidence below |
 | 5 Targets/campaign/billing | Not started | — |
 | 6 Reports/productivity | Not started | — |
 | 7 PWA/release | Not started | — |
@@ -91,3 +91,6 @@ npm run build and npm test passed 5/5. FFmpeg 9 synthetic PNG and MP4, two versi
 
 ## Phase 3
 npm run build and npm test 6/6. India midnight, master/client equality, task completion, stable IDs, feedback, approval, actual versus rescheduled plan and unrelated-client exclusion tested at API level. Calendar range and drag UI need browser tests. Festivals are manually entered for each client, no reviewed regional list yet.
+
+## Phase 4
+npm run build and npm test 7/7. Synthetic linked reminder catch-up, read persistence, reschedule and cancellation. A duplicate overdue alert on standalone reminders was fixed. Test-only calendar adapter verifies retry, stable reschedule ID, minimal data, remote edit isolation and delete. No Google connection, transport, user settings or live authorization yet. Notes use safe text formatting and checkbox parsing. Full attachment and UI verification pending.

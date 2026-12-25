@@ -15,8 +15,26 @@ const fields = (...keys) =>
 const optionalTime = z
   .union([z.literal(""), z.iso.datetime({ local: true })])
   .optional();
+const lead = z.int().min(0).max(525600).optional();
 const schemas = {
+  Note: z.strictObject({
+    ...common,
+    body: text,
+    type: name,
+    pinned: z.boolean().optional(),
+    day: z.iso.date(),
+    content: id.optional(),
+  }),
+  Reminder: z.strictObject({
+    ...common,
+    planned: z.iso.datetime({ local: true }),
+    lead,
+    source: id.optional(),
+    type: name,
+  }),
   Task: z.strictObject({
+    lead,
+    source: id.optional(),
     ...common,
     type: name,
     planned: optionalTime,
@@ -24,11 +42,13 @@ const schemas = {
     ...fields("description"),
   }),
   Festival: z.strictObject({
+    lead,
     ...common,
     day: z.iso.date(),
     ...fields("description"),
   }),
   Content: z.strictObject({
+    lead,
     ...common,
     ...fields(
       "caption",
@@ -130,7 +150,13 @@ function open(root = home) {
         `create table files(id text primary key,record text references records(id),client text references records(id),name text,parent text references files(id),bytes integer,mime text,digest text,created text);create index linked on files(record);pragma user_version=2`,
       ),
     );
-  if (v > 2) throw Error("Unsupported version");
+  if (v < 3)
+    transaction(db, () =>
+      db.exec(
+        `create table alerts(id text primary key,source text references records(id),client text,summary text,due integer,state text);create table outbox(id text primary key,calendar text,body text,attempts integer,retry integer,state text);pragma user_version=3`,
+      ),
+    );
+  if (v > 3) throw Error("Unsupported version");
   return db;
 }
 function fail(message, status = 400) {
@@ -190,6 +216,15 @@ function save(db, input) {
     !z.iso.datetime({ local: true }).safeParse(data.planned).success
   )
     fail("Invalid date");
+  if (data.source && get(db, data.source)?.client !== client)
+    fail("Invalid source");
+  if (
+    data.content &&
+    kind !== "Publication" &&
+    (get(db, data.content)?.kind !== "Content" ||
+      get(db, data.content)?.client !== client)
+  )
+    fail("Invalid content");
   if (kind === "Publication") {
     const content = get(db, data.content);
     if (content?.kind !== "Content" || content.client !== client)

@@ -59,6 +59,18 @@ module.exports = function (app, root = home) {
   app.post("/api/records", (req, res) =>
     res.json(transaction(db, () => save(db, req.body))),
   );
+  const tick = () => transaction(db, () => require("./alerts").reconcile(db));
+  app.locals.tick = tick;
+  app.get("/api/alerts", (_, res) => res.json(tick()));
+  app.post("/api/alerts", (req, res) => {
+    if (!["Read", "Dismissed"].includes(req.body.state))
+      fail("Invalid alert state");
+    db.prepare("update alerts set state=? where id=?").run(
+      req.body.state,
+      req.body.id,
+    );
+    res.json({});
+  });
   require("./assets")(app, db, root);
   app.use("/api", (e, req, res, next) => {
     if (!e.status && e.name !== "ZodError") console.error(e.code || e.name);
