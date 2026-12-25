@@ -42,9 +42,9 @@ Update proposed decisions when confirmed. Record dates, rationale, consequences;
 ## Phase status
 | Phase | State | Evidence / blocker |
 |---|---|---|
-| 0 Audit/safety | Not started | Static preliminary observations only; no runtime test |
-| 1 Foundation/clients | Not started | — |
-| 2 Content/assets | Not started | — |
+| 0 Audit/safety | Passed | 0097f1d |
+| 1 Foundation/clients | In progress | See evidence below |
+| 2 Content/assets | In progress | See evidence below |
 | 3 Timeline/calendar/tasks | Not started | — |
 | 4 Notes/reminders/sync | Not started | — |
 | 5 Targets/campaign/billing | Not started | — |
@@ -84,3 +84,7 @@ Plan IndexedDB record cache plus operation IDs and optimistic versions. Direct d
 ## Phase 1 • Windows
 npm run build generated dist. npm test passed 4/4 on Node 24, including Chrome login/create/open/sign out at 1240 and 375 px, both themes and horizontal overflow checks. API tests cover two clients, profile metadata, scope filtering, archive/restore, workflow ordering and persistence, session rejection, replay and stale edit. Logo picker and other optional fields still need full visual review. A single operator uses scrypt and a volatile 12h HttpOnly session. No legacy auth import. Routes use hash navigation. SQLite v1 uses scoped records plus immutable revisions.
 P1-04 partial. scripts/migrate.js on synthetic copy dry-run 0, applied 2, repeated 0, integrity ok, credentials excluded. Missing media and ambiguous outcomes flagged. Metrics and proven publication histories pending. Do not run on live data. Content schema introduced for this staging test.
+
+
+## Phase 2
+npm run build and npm test passed 5/5. FFmpeg 9 synthetic PNG and MP4, two versions each, authenticated range 206, anonymous 401, preview 200, bytes equal on download and DB reopen. Traversal and invalid PNG rejected. v2 disk adapter and metadata table. Content draft/edit, manual platform outcome and synthetic missing file warnings covered. UI drag/progress, notes, gallery filtering, out of space and explicit deletion require more verification. No delete API. Failed writes may leave unreferenced files.

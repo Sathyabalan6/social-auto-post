@@ -16,7 +16,7 @@ module.exports = async function (
   const base = "http://127.0.0.1:" + server.address().port;
   t.after(() => {
     server.close();
-    db.close();
+    if (db.isOpen) db.close();
   });
   let cookie = "";
   async function call(url, body, status = 200) {

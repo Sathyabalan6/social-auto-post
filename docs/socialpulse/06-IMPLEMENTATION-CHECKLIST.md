@@ -31,17 +31,17 @@ Status: **in progress**. This is the master backlog and definition of done, not 
 **Gate:** two synthetic clients can be managed with separate workspaces and persistent status configuration.
 
 ## Phase 2 — Content records and permanent assets (FR-03, FR-05)
-- [ ] P2-01 Create/edit/archive content for posters/reels/video/blog/website and extensible activity types; drafts permit no date/file.
-- [ ] P2-02 Capture title, client, caption, hashtags, contributors, target platforms, planned date and actual outcomes separately.
-- [ ] P2-03 Manual status/approval/feedback and per-platform URL/outcome/date publishing history; no network call.
-- [ ] P2-04 Implement local private persistent asset store and storage adapter interface; configurable root path.
+- [x] P2-01 Create/edit/archive content for posters/reels/video/blog/website and extensible activity types; drafts permit no date/file.
+- [x] P2-02 Capture title, client, caption, hashtags, contributors, target platforms, planned date and actual outcomes separately.
+- [x] P2-03 Manual status/approval/feedback and per-platform URL/outcome/date publishing history; no network call.
+- [x] P2-04 Implement local private persistent asset store and storage adapter interface; configurable root path.
 - [ ] P2-05 Upload validated images/videos/attachments, handle size/progress/failure; drag and drop.
-- [ ] P2-06 Preserve original bytes/checksum; generate image/video previews and cover thumbnails without replacing originals.
+- [x] P2-06 Preserve original bytes/checksum; generate image/video previews and cover thumbnails without replacing originals.
 - [ ] P2-07 Version history with separate originals for revisions; associate with content and notes.
 - [ ] P2-08 Media gallery grouped by client/year/month, search/type/date filters, playable video and original download.
 - [ ] P2-09 Storage usage dashboard by client/backend; informative out-of-space error.
 - [ ] P2-10 Authorization/range download checks, private storage, path traversal tests, confirmed file deletion/reference validation.
-- [ ] P2-11 Handle missing legacy media honestly and test content files survive restart and cleanup regression.
+- [x] P2-11 Handle missing legacy media honestly and test content files survive restart and cleanup regression.
 **Gate:** a real test poster and reel with multiple versions can be accessed/downloaded after restart.
 
 ## Phase 3 — Client timeline, calendar, work tracking (FR-02, FR-04, FR-06)

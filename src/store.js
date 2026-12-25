@@ -109,7 +109,13 @@ function open(root = home) {
           }),
       );
     });
-  if (v > 1) throw Error("Unsupported version");
+  if (v < 2)
+    transaction(db, () =>
+      db.exec(
+        `create table files(id text primary key,record text references records(id),client text references records(id),name text,parent text references files(id),bytes integer,mime text,digest text,created text);create index linked on files(record);pragma user_version=2`,
+      ),
+    );
+  if (v > 2) throw Error("Unsupported version");
   return db;
 }
 function fail(message, status = 400) {

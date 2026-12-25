@@ -15,6 +15,7 @@ const tabs = [
   "Timeline",
   "Calendar",
   "Content",
+  "Publication",
   "Media",
   "Note",
   "Campaign",
@@ -24,11 +25,16 @@ const tabs = [
   "Workflow",
 ];
 const forms: Record<string, string> = {
+  Content:
+    "name type description caption hashtags contributors platforms planned workflow approval feedback",
+  Publication: "name content platform outcome actual url",
   Client:
     "name industry description contact email phone website handles color colors fonts guidelines services logo",
   Workflow: "name category position",
 };
 const options: Record<string, string[]> = {
+  outcome: ["Published", "Failed", "Removed"],
+  approval: ["Pending", "Approved", "Corrections", "Not required"],
   category: ["Draft", "Review", "Corrections", "Approved", "Complete"],
 };
 const labels: Record<string, string> = {
@@ -69,6 +75,10 @@ function App() {
     [edit, open] = state<Row | null>(null),
     [dark, theme] = state(localStorage.theme === "dark");
   const dialog = useRef<HTMLDialogElement>(null);
+  const [files, setFiles] = state<Data[]>([]),
+    [progress, percent] = state(""),
+    [month, filterMonth] = state(""),
+    [mime, filterMime] = state("");
   const clients = rows.filter((r) => r.kind === "Client"),
     current = clients.find((r) => r.id === scope);
   function report(e: Error) {
@@ -82,6 +92,7 @@ function App() {
   async function load() {
     try {
       set(await api("records"));
+      setFiles(await api("files"));
       login(true);
       err("");
     } catch (e) {
@@ -123,6 +134,8 @@ function App() {
     return () => window.removeEventListener("hashchange", route);
   }, []);
   function add(kind = page, data: Data = {}) {
+    if (!clients.length && !["Client", "Workflow"].includes(kind))
+      return err("Create a client first");
     open({
       id: crypto.randomUUID(),
       kind,
@@ -156,6 +169,80 @@ function App() {
           .includes(q.toLowerCase()),
     )
     .sort((a, b) => a.data.position - b.data.position);
+  const choices: Record<string, string> = {
+    workflow: "Workflow",
+    content: "Content",
+  };
+  const visible = files.filter(
+    (f) =>
+      (!scope || scope === f.client) &&
+      f.name.toLowerCase().includes(q.toLowerCase()) &&
+      f.created.startsWith(month) &&
+      f.mime.startsWith(mime),
+  );
+  function upload(record: string, file?: File, parent = "") {
+    if (!file) return;
+    const xhr = new XMLHttpRequest();
+    xhr.open(
+      "POST",
+      "/api/files/" +
+        record +
+        "?" +
+        new URLSearchParams({ name: file.name, parent }),
+    );
+    xhr.upload.onprogress = (e) =>
+      percent(Math.round((100 * e.loaded) / e.total) + "% transferred");
+    xhr.onerror = () => {
+      percent("");
+      err("Upload failed");
+    };
+    xhr.onload = () => {
+      percent("");
+      if (xhr.status === 200) load();
+      else err(xhr.response?.error || "Upload failed");
+    };
+    xhr.responseType = "json";
+    xhr.send(file);
+  }
+  function picker(record: string, parent = "") {
+    return (
+      <label
+        className="drop"
+        onDragOver={(e) => e.preventDefault()}
+        onDrop={(e) => {
+          e.preventDefault();
+          upload(record, e.dataTransfer.files[0], parent);
+        }}
+      >
+        {parent ? "Add revision" : "Drop or attach a file"}
+        <input
+          type="file"
+          onChange={(e) => upload(record, e.target.files?.[0], parent)}
+        />
+      </label>
+    );
+  }
+  function preview(f: Data) {
+    const src = "/api/files/" + f.id;
+    return (
+      <div key={f.id}>
+        {f.mime.startsWith("video") ? (
+          <video
+            width="100%"
+            controls
+            preload="none"
+            poster={src + "?preview=1"}
+            src={src}
+          />
+        ) : f.mime.startsWith("image") ? (
+          <img width="100%" alt={f.name} src={src + "?preview=1"} />
+        ) : null}
+        <a href={src + "?download=1"}>{f.name}</a> · {f.bytes} B ·{" "}
+        {f.parent ? "Revision" : "Original"} {f.created.slice(0, 10)}
+        {picker(f.record, f.id)}
+      </div>
+    );
+  }
   const notice = error && <p role="alert">{error}</p>;
   const brand = (
     <h2>
@@ -244,6 +331,7 @@ function App() {
           />
         </header>
         {!edit && notice}
+        {progress}
         <small>{current?.data.name || "Workspace"}</small>
         <section>
           <h1>{page === "Client" ? (scope ? "Overview" : "Clients") : page}</h1>
@@ -253,7 +341,51 @@ function App() {
             </button>
           )}
         </section>
-        {forms[page] ? (
+        {page === "Media" ? (
+          <>
+            <section>
+              <input
+                aria-label="Month"
+                type="month"
+                value={month}
+                onChange={(e) => filterMonth(e.target.value)}
+              />
+              <select value={mime} onChange={(e) => filterMime(e.target.value)}>
+                <option value="">All files</option>
+                {["image", "video", "application"].map((m) => (
+                  <option key={m}>{m}</option>
+                ))}
+              </select>
+            </section>
+            <p>
+              Local storage · {visible.reduce((n, f) => n + f.bytes, 0)} bytes
+              shown
+            </p>
+            {Array.from(
+              new Set(
+                visible.map((f) => f.client + "/" + f.created.slice(0, 7)),
+              ),
+            ).map((key) => {
+              const group = visible.filter(
+                (f) => f.client + "/" + f.created.slice(0, 7) === key,
+              );
+              return (
+                <div key={key}>
+                  <h2>
+                    {clients.find((c) => c.id === group[0].client)?.data.name} ·{" "}
+                    {key.split("/")[1]} ·{" "}
+                    {group.reduce((n, f) => n + f.bytes, 0)} B
+                  </h2>
+                  <div className="grid">
+                    {group.map((f) => (
+                      <article key={f.id}>{preview(f)}</article>
+                    ))}
+                  </div>
+                </div>
+              );
+            })}
+          </>
+        ) : forms[page] ? (
           <>
             <label>
               <input
@@ -279,9 +411,47 @@ function App() {
                       <p key={k}>
                         <small>{label(k)}</small>
                         <br />
-                        {String(v)}
+                        {choices[k]
+                          ? rows.find((o) => o.id === v)?.data.name
+                          : String(v)}
                       </p>
                     ))}
+                  {["Content", "Note"].includes(page) && (
+                    <>
+                      {files.filter((f) => f.record === r.id).map(preview)}
+                      {picker(r.id)}
+                    </>
+                  )}
+                  {page === "Content" && (
+                    <>
+                      <button
+                        onClick={() =>
+                          open({
+                            id: crypto.randomUUID(),
+                            client: r.client,
+                            kind: "Publication",
+                            version: 0,
+                            data: { content: r.id, name: r.data.name },
+                          })
+                        }
+                      >
+                        Record publication
+                      </button>
+                      {rows
+                        .filter(
+                          (p) =>
+                            p.kind === "Publication" &&
+                            p.data.content === r.id &&
+                            !p.data.archived,
+                        )
+                        .map((p) => (
+                          <p key={p.id}>
+                            {p.data.platform} · {p.data.outcome} ·{" "}
+                            {p.data.actual}
+                          </p>
+                        ))}
+                    </>
+                  )}
                   {page === "Client" && !scope && (
                     <button
                       className="primary"
@@ -337,7 +507,28 @@ function App() {
             {forms[edit.kind].split(" ").map((k) => (
               <label key={k}>
                 {label(k)}
-                {k === "logo" ? (
+                {choices[k] ? (
+                  <select
+                    required
+                    value={d[k] || ""}
+                    onChange={(e) => change(k, e.target.value)}
+                  >
+                    <option value="">Choose…</option>
+                    {rows
+                      .filter(
+                        (r) =>
+                          r.kind === choices[k] &&
+                          (!r.client || r.client === edit.client) &&
+                          (!r.data.archived || r.id === d[k]),
+                      )
+                      .sort((a, b) => a.data.position - b.data.position)
+                      .map((r) => (
+                        <option key={r.id} value={r.id}>
+                          {r.data.name}
+                        </option>
+                      ))}
+                  </select>
+                ) : k === "logo" ? (
                   <input
                     type="file"
                     accept="image/jpeg,image/png,image/webp"
@@ -377,13 +568,15 @@ function App() {
                   <input
                     required={["name", "position"].includes(k)}
                     type={
-                      k === "position"
-                        ? "number"
-                        : k === "website"
-                          ? "url"
-                          : ["email", "color"].includes(k)
-                            ? k
-                            : "text"
+                      ["planned", "actual"].includes(k)
+                        ? "datetime-local"
+                        : k === "position"
+                          ? "number"
+                          : k === "website"
+                            ? "url"
+                            : ["email", "color"].includes(k)
+                              ? k
+                              : "text"
                     }
                     value={d[k] ?? (k === "color" ? "#4058da" : "")}
                     onChange={(e) =>
