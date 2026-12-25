@@ -48,6 +48,13 @@ test("draft, outcomes, file revisions and persistent byte ranges", async (t) => 
     );
   assert.equal((await put("../test.png", "bad")).status, 400);
   assert.equal((await put("test.png", "bad")).status, 400);
+  t.mock.method(fs, "statfsSync", () => ({ bavail: 0, bsize: 0 }), {
+    times: 1,
+  });
+  const full = await put("test.png", "sample");
+  assert.equal(full.status, 507);
+  assert.match((await full.json()).error, /disk space/);
+  assert.equal((await put("invalid.pdf", "%PDF-invalid")).status, 400);
   for (const name of ["poster.png", "reel.mp4"]) {
     const path = root + "/" + name;
     require("node:child_process").execFileSync(

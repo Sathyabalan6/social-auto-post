@@ -27,15 +27,22 @@ class Disk {
     const file = this.file(key),
       hash = crypto.createHash("sha256");
     let bytes = 0;
-    const limit = 512 * 1024 * 1024;
+    const limit = (ext === "pdf" ? 20 : 512) * 1024 * 1024;
+    const space = fs.statfsSync(this.dir);
+    if (
+      space.bavail * space.bsize <
+      Number(req.headers["content-length"] || 0) + 1024 * 1024
+    )
+      fail("Insufficient disk space", 507);
     if (Number(req.headers["content-length"]) > limit)
-      fail("Maximum upload is 512 MB", 413);
+      fail("Upload exceeds " + limit / 1048576 + " MiB", 413);
     await pipeline(
       req,
       async function* (stream) {
         for await (const buf of stream) {
           bytes += buf.length;
-          if (bytes > limit) fail("Maximum upload is 512 MB", 413);
+          if (bytes > limit)
+            fail("Upload exceeds " + limit / 1048576 + " MiB", 413);
           hash.update(buf);
           yield buf;
         }
@@ -84,6 +91,15 @@ class Disk {
         fs.closeSync(fd);
       }
       if (start.toString() !== "%PDF-") fail("Invalid PDF");
+      try {
+        const document = await require("pdf-lib").PDFDocument.load(
+          await fs.promises.readFile(file),
+          { throwOnInvalidObject: true },
+        );
+        if (!document.getPageCount()) fail("Empty PDF");
+      } catch {
+        fail("Cannot open PDF");
+      }
     }
     return { bytes, mime, digest: hash.digest("hex") };
   }

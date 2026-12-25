@@ -117,13 +117,21 @@ test(
     await click("Cancel");
     await click("Note");
     await page.getByText("<script>bad()</script>").waitFor();
-    await page
-      .locator(".drop input")
-      .setInputFiles({
-        name: "brief.pdf",
-        mimeType: "application/pdf",
-        buffer: Buffer.from("%PDF-1.4\n%%EOF"),
-      });
+    const document = await require("pdf-lib").PDFDocument.create();
+    document.addPage();
+    const dataTransfer = await page.evaluateHandle(
+      (bytes) => {
+        const dt = new DataTransfer();
+        dt.items.add(
+          new File([new Uint8Array(bytes)], "brief.pdf", {
+            type: "application/pdf",
+          }),
+        );
+        return dt;
+      },
+      Array.from(await document.save()),
+    );
+    await page.locator(".drop").dispatchEvent("drop", { dataTransfer });
     await page.getByText("brief.pdf").waitFor();
     await click("Media");
     await page.locator("main select").last().selectOption("application");
@@ -138,13 +146,11 @@ test(
         ext === "xlsx"
           ? workbook(table)
           : Buffer.from(table.map((r) => r.join(",")).join("\n"));
-      await page
-        .locator("input[type=file]")
-        .setInputFiles({
-          name: "performance." + ext,
-          mimeType: "application/octet-stream",
-          buffer,
-        });
+      await page.locator("input[type=file]").setInputFiles({
+        name: "performance." + ext,
+        mimeType: "application/octet-stream",
+        buffer,
+      });
       await click("Import 1 records");
       await page.locator("pre").waitFor({ state: "hidden" });
     }
@@ -152,21 +158,19 @@ test(
       db.prepare("select count(*) n from records where kind='Metric'").get().n,
       2,
     );
-    await page
-      .locator("input[type=file]")
-      .setInputFiles({
-        name: "batch.json",
-        mimeType: "application/json",
-        buffer: Buffer.from(
-          JSON.stringify([
-            {
-              kind: "Client",
-              id: crypto.randomUUID(),
-              data: { name: "Batch client" },
-            },
-          ]),
-        ),
-      });
+    await page.locator("input[type=file]").setInputFiles({
+      name: "batch.json",
+      mimeType: "application/json",
+      buffer: Buffer.from(
+        JSON.stringify([
+          {
+            kind: "Client",
+            id: crypto.randomUUID(),
+            data: { name: "Batch client" },
+          },
+        ]),
+      ),
+    });
     await click("Import 1 records");
     await page.locator("pre").waitFor({ state: "hidden" });
     const download = page.waitForEvent("download");

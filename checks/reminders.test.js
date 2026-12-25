@@ -27,6 +27,30 @@ test("linked notes and reminders, catch-up and outbound-only mock", async (t) =>
     },
     client,
   );
+  const festival = await save(
+    "Festival",
+    { name: "Republic Day", day: "2026-01-26", lead: 1440 },
+    client,
+  );
+  const report = await save(
+    "Reminder",
+    {
+      name: "Weekly CEO report",
+      planned: "2026-01-23T17:00",
+      type: "Report",
+      lead: 60,
+    },
+    client,
+  );
+  const notices = await call("alerts");
+  for (const r of [festival, report]) {
+    assert.ok(notices.find((n) => n.source === r.id));
+    await call("records", {
+      ...r,
+      op: crypto.randomUUID(),
+      data: { ...r.data, archived: true },
+    });
+  }
   const { enqueue, flush } = require("../src/calendar-outbox");
   const sync = () => enqueue(db, "fake", ["Reminder"]);
   const remote = new Map();

@@ -17,7 +17,8 @@ type Row = {
 };
 const tabs = [
   "Client",
-  "Analytics","Timeline",
+  "Analytics",
+  "Timeline",
   "Calendar",
   "Task",
   "Festival",
@@ -106,9 +107,9 @@ function App() {
   const [online, connected] = state(true),
     [pending, queued] = state<Data[]>([]),
     [conflict, compare] = state<Data | null>(null);
-const palette=useRef<HTMLDialogElement>(null)
- const [action,command]=state('')
- const dialog = useRef<HTMLDialogElement>(null);
+  const palette = useRef<HTMLDialogElement>(null);
+  const [action, command] = state("");
+  const dialog = useRef<HTMLDialogElement>(null);
   const [alerts, notify] = state<Data[]>([]);
   useEffect(() => {
     if (!auth) return;
@@ -120,9 +121,9 @@ const palette=useRef<HTMLDialogElement>(null)
   }, [auth]);
   const [summary, stats] = state<Data>({});
   const [events, setEvents] = state<Data[]>([]);
-const [removed,trash]=state<Data[]>([])
- const [storage,usage]=state<Data>({})
- const [files, setFiles] = state<Data[]>([]),
+  const [removed, trash] = state<Data[]>([]);
+  const [storage, usage] = state<Data>({});
+  const [files, setFiles] = state<Data[]>([]),
     [progress, percent] = state(""),
     [month, filterMonth] = state(""),
     [mime, filterMime] = state("");
@@ -171,8 +172,9 @@ const [removed,trash]=state<Data[]>([])
       notify(await api("alerts"));
       stats(await api("report"));
       setEvents(await api("events"));
-trash(await api('removed'));usage(await api('usage'))
- setFiles(await api("files"));
+      trash(await api("removed"));
+      usage(await api("usage"));
+      setFiles(await api("files"));
       login(true);
       err("");
     } catch (e) {
@@ -217,7 +219,11 @@ trash(await api('removed'));usage(await api('usage'))
     const key = (e: KeyboardEvent) => {
       if (e.ctrlKey && e.key === "k") {
         e.preventDefault();
-        if(!dialog.current?.open){command('');palette.current?.showModal();palette.current?.querySelector("input")?.focus()}
+        if (!dialog.current?.open) {
+          command("");
+          palette.current?.showModal();
+          palette.current?.querySelector("input")?.focus();
+        }
       }
     };
     window.addEventListener("keydown", key);
@@ -308,7 +314,8 @@ trash(await api('removed'));usage(await api('usage'))
     );
   const choices: Record<string, string> = {
     bill: "Billing",
-    campaign:"Campaign",workflow: "Workflow",
+    campaign: "Campaign",
+    workflow: "Workflow",
     content: "Content",
   };
   const visible = files.filter(
@@ -377,10 +384,32 @@ trash(await api('removed'));usage(await api('usage'))
         ) : null}
         <a href={src + "?download=1"}>{f.name}</a> · {f.bytes} B ·{" "}
         {f.parent ? "Revision" : "Original"} {f.created.slice(0, 10)}
-        <button onClick={()=>open(rows.find(r=>r.id===f.record)!)}>Open source</button>
- {picker(f.record, f.id)}
- <button onClick={async()=>{if(!window.confirm('Remove '+f.name+' from '+rows.find(r=>r.id===f.record)?.data.name+'? Original bytes are retained in private storage. Linked revisions block removal.'))return
- try{await api('files/'+f.id+'/archive',{confirm:f.id});await load()}catch(e){report(e as Error)}}}>Remove from library</button>
+        <button onClick={() => open(rows.find((r) => r.id === f.record)!)}>
+          Open source
+        </button>
+        {picker(f.record, f.id)}
+        <button
+          onClick={async () => {
+            if (
+              !window.confirm(
+                "Remove " +
+                  f.name +
+                  " from " +
+                  rows.find((r) => r.id === f.record)?.data.name +
+                  "? Original bytes are retained in private storage. Linked revisions block removal.",
+              )
+            )
+              return;
+            try {
+              await api("files/" + f.id + "/archive", { confirm: f.id });
+              await load();
+            } catch (e) {
+              report(e as Error);
+            }
+          }}
+        >
+          Remove from library
+        </button>
       </div>
     );
   }
@@ -424,11 +453,47 @@ trash(await api('removed'));usage(await api('usage'))
     <div className={dark ? "shell night" : "shell"}>
       <aside>
         {brand}
-<select className="mobileMenu" aria-label="Go to section" value={page} onChange={e=>go(e.target.value)}>{tabs.map(p=><option key={p} value={p}>{p==='Client'?(scope?'Overview':'Clients'):p}</option>)}</select>
- <nav>
+        <select
+          className="mobileMenu"
+          aria-label="Go to section"
+          value={page}
+          onChange={(e) => go(e.target.value)}
+        >
+          {tabs.map((p) => (
+            <option key={p} value={p}>
+              {p === "Client" ? (scope ? "Overview" : "Clients") : p}
+            </option>
+          ))}
+        </select>
+        <nav>
           {tabs.map((p) => (
             <button key={p} aria-current={page === p} onClick={() => go(p)}>
-              <span aria-hidden="true" className="symbol">{['◉','↳','▦','✓','✧','▤','↗','▧','≡','◎','◷','▣','◫','▥','↙','⌁','◒','⇅','⚙'][tabs.indexOf(p)]}</span>{p === "Client" ? (scope ? "Overview" : "Clients") : p}
+              <span aria-hidden="true" className="symbol">
+                {
+                  [
+                    "◉",
+                    "↳",
+                    "▦",
+                    "✓",
+                    "✧",
+                    "▤",
+                    "↗",
+                    "▧",
+                    "≡",
+                    "◎",
+                    "◷",
+                    "▣",
+                    "◫",
+                    "▥",
+                    "↙",
+                    "⌁",
+                    "◒",
+                    "⇅",
+                    "⚙",
+                  ][tabs.indexOf(p)]
+                }
+              </span>
+              {p === "Client" ? (scope ? "Overview" : "Clients") : p}
             </button>
           ))}
         </nav>
@@ -456,11 +521,60 @@ trash(await api('removed'));usage(await api('usage'))
           </button>
         </footer>
       </aside>
-<dialog ref={palette} className="palette"><section><h2>Find or create</h2><button onClick={()=>palette.current?.close()}>Close</button></section>
- <input autoFocus aria-label="Search commands and records" value={action} onChange={e=>command(e.target.value)} placeholder="Search commands and records"/>
- {rows.filter(r=>action&&(JSON.stringify({...r.data,logo:undefined}).toLowerCase().includes(action.toLowerCase())||files.some(f=>f.record===r.id&&f.name.toLowerCase().includes(action.toLowerCase())))).slice(0,12).map(r=><button key={r.id} onClick={()=>{palette.current?.close();open(r)}}>{r.kind} · {r.data.name}</button>)}
- {Object.keys(forms).filter(p=>('new '+p).toLowerCase().includes(action.toLowerCase())).map(p=><button key={p} onClick={()=>{palette.current?.close();add(p)}}>New {p}</button>)}</dialog>
- <main>
+      <dialog ref={palette} className="palette">
+        <section>
+          <h2>Find or create</h2>
+          <button onClick={() => palette.current?.close()}>Close</button>
+        </section>
+        <input
+          autoFocus
+          aria-label="Search commands and records"
+          value={action}
+          onChange={(e) => command(e.target.value)}
+          placeholder="Search commands and records"
+        />
+        {rows
+          .filter(
+            (r) =>
+              action &&
+              (JSON.stringify({ ...r.data, logo: undefined })
+                .toLowerCase()
+                .includes(action.toLowerCase()) ||
+                files.some(
+                  (f) =>
+                    f.record === r.id &&
+                    f.name.toLowerCase().includes(action.toLowerCase()),
+                )),
+          )
+          .slice(0, 12)
+          .map((r) => (
+            <button
+              key={r.id}
+              onClick={() => {
+                palette.current?.close();
+                open(r);
+              }}
+            >
+              {r.kind} · {r.data.name}
+            </button>
+          ))}
+        {Object.keys(forms)
+          .filter((p) =>
+            ("new " + p).toLowerCase().includes(action.toLowerCase()),
+          )
+          .map((p) => (
+            <button
+              key={p}
+              onClick={() => {
+                palette.current?.close();
+                add(p);
+              }}
+            >
+              New {p}
+            </button>
+          ))}
+      </dialog>
+      <main>
         <header>
           <select
             aria-label="Client scope"
@@ -559,6 +673,26 @@ trash(await api('removed'));usage(await api('usage'))
           }{" "}
           unread
         </button>
+        {page === "Reminder" && (
+          <details>
+            <summary>Report preparation</summary>
+            {["Weekly", "Monthly"].map((period) => (
+              <button
+                key={period}
+                onClick={() =>
+                  add("Reminder", {
+                    name: period + " CEO report",
+                    type: "Report",
+                    planned: today().slice(0, 10) + "T17:00",
+                    lead: 60,
+                  })
+                }
+              >
+                {period} report reminder
+              </button>
+            ))}
+          </details>
+        )}
         {page === "Reminder" && online && <Google api={api} />}
         {page === "Reminder" &&
           alerts
@@ -589,7 +723,29 @@ trash(await api('removed'));usage(await api('usage'))
               </article>
             ))}
         {progress}
- {page==="Festival"&&<details><summary>Indian special days · review dates before saving</summary>{[["Republic Day","01-26"],["Independence Day","08-15"],["Gandhi Jayanti","10-02"]].map(([name,day])=><button key={name} onClick={()=>add("Festival",{name,day:today().slice(0,4)+"-"+day})}>{name}</button>)}<p>Enter regional and movable dates from your approved calendar.</p></details>}
+        {page === "Festival" && (
+          <details>
+            <summary>Indian special days · review dates before saving</summary>
+            {[
+              ["Republic Day", "01-26"],
+              ["Independence Day", "08-15"],
+              ["Gandhi Jayanti", "10-02"],
+            ].map(([name, day]) => (
+              <button
+                key={name}
+                onClick={() =>
+                  add("Festival", {
+                    name,
+                    day: today().slice(0, 4) + "-" + day,
+                  })
+                }
+              >
+                {name}
+              </button>
+            ))}
+            <p>Enter regional and movable dates from your approved calendar.</p>
+          </details>
+        )}
         <small className="context">{current?.data.name || "Workspace"}</small>
         <section>
           <h1>{page === "Client" ? (scope ? "Overview" : "Clients") : page}</h1>
@@ -640,12 +796,33 @@ trash(await api('removed'));usage(await api('usage'))
               </select>
             </section>
             <p>
-              {Math.floor(storage.free/1048576)} MiB free · Local storage · {visible.reduce((n, f) => n + f.bytes, 0)} bytes
-              shown
+              {Math.floor(storage.free / 1048576)} MiB free · Local storage ·{" "}
+              {visible.reduce((n, f) => n + f.bytes, 0)} bytes shown
             </p>
-<details><summary>Storage by client · includes removed originals</summary>{storage.clients?.map((f:Data)=><p key={f.client}>{clients.find(r=>r.id===f.client)?.data.name} · {f.bytes} bytes</p>)}
- {removed.filter(f=>!scope||scope===f.client).map(f=><button key={f.id} onClick={()=>api('files/'+f.id+'/restore',{}).then(load).catch(report)}>Restore {f.name}</button>)}</details>
- {Array.from(
+            <details>
+              <summary>Storage by client · includes removed originals</summary>
+              {storage.clients?.map((f: Data) => (
+                <p key={f.client}>
+                  {clients.find((r) => r.id === f.client)?.data.name} ·{" "}
+                  {f.bytes} bytes
+                </p>
+              ))}
+              {removed
+                .filter((f) => !scope || scope === f.client)
+                .map((f) => (
+                  <button
+                    key={f.id}
+                    onClick={() =>
+                      api("files/" + f.id + "/restore", {})
+                        .then(load)
+                        .catch(report)
+                    }
+                  >
+                    Restore {f.name}
+                  </button>
+                ))}
+            </details>
+            {Array.from(
               new Set(
                 visible.map((f) => f.client + "/" + f.created.slice(0, 7)),
               ),
@@ -830,8 +1007,26 @@ trash(await api('removed'));usage(await api('usage'))
                         {b.percent == null ? "N/A" : b.percent + "%"}
                       </p>
                     ))}
-                  {page==='Campaign'&&<button onClick={()=>open({id:crypto.randomUUID(),version:0,client:r.client,kind:'Task',data:{campaign:r.id,name:r.data.name,type:'Campaign'}})}>Link task</button>}
- {page === "Task" && !r.data.completed && (
+                  {page === "Campaign" && (
+                    <button
+                      onClick={() =>
+                        open({
+                          id: crypto.randomUUID(),
+                          version: 0,
+                          client: r.client,
+                          kind: "Task",
+                          data: {
+                            campaign: r.id,
+                            name: r.data.name,
+                            type: "Campaign",
+                          },
+                        })
+                      }
+                    >
+                      Link task
+                    </button>
+                  )}
+                  {page === "Task" && !r.data.completed && (
                     <button
                       onClick={() =>
                         save({ ...r, data: { ...r.data, completed: today() } })
@@ -859,7 +1054,22 @@ trash(await api('removed'));usage(await api('usage'))
                 </article>
               ))}
             </div>
-            {!list.length && <article className="empty"><h2>{q||arch?'No matching records':'Your '+page.toLowerCase()+' list is empty'}</h2><p>{q||arch?'Try another filter.':'Use the new '+page.toLowerCase()+' button to add your first record.'}</p></article>}
+            {!list.length && (
+              <article className="empty">
+                <h2>
+                  {q || arch
+                    ? "No matching records"
+                    : "Your " + page.toLowerCase() + " list is empty"}
+                </h2>
+                <p>
+                  {q || arch
+                    ? "Try another filter."
+                    : "Use the new " +
+                      page.toLowerCase() +
+                      " button to add your first record."}
+                </p>
+              </article>
+            )}
           </>
         ) : (
           <p>Planned for a later phase.</p>
@@ -903,9 +1113,9 @@ trash(await api('removed'));usage(await api('usage'))
                   />
                 ) : choices[k] ? (
                   <select
-                    required={!['Task','Note'].includes(edit.kind)}
+                    required={!["Task", "Note"].includes(edit.kind)}
                     value={d[k] || ""}
-                    onChange={(e) => change(k, e.target.value||undefined)}
+                    onChange={(e) => change(k, e.target.value || undefined)}
                   >
                     <option value="">Choose…</option>
                     {rows

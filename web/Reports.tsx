@@ -15,11 +15,27 @@ const amount = (a: R) =>
     .map(([k, v]) => k + " " + (v / 100).toFixed(2))
     .join(" · ") || "None";
 export function Reports({ api, rows, scope, files, events }: Props) {
-const defaults=['Active clients','Planned','Delivered','Platform publications','Pending approval now','Overdue now','Active campaigns','Campaign budgets']
- const [order,reorder]=useState<string[]>(()=>JSON.parse(localStorage.widgets||'null')||defaults)
- const [hidden,hide]=useState<string[]>(()=>JSON.parse(localStorage.hiddenWidgets||'[]'))
- useEffect(()=>{localStorage.widgets=JSON.stringify(order);localStorage.hiddenWidgets=JSON.stringify(hidden)},[hidden,order])
- const [from, start] = useState(today().slice(0, 7) + "-01"),
+  const defaults = [
+    "Active clients",
+    "Planned",
+    "Delivered",
+    "Platform publications",
+    "Pending approval now",
+    "Overdue now",
+    "Active campaigns",
+    "Campaign budgets",
+  ];
+  const [order, reorder] = useState<string[]>(
+    () => JSON.parse(localStorage.widgets || "null") || defaults,
+  );
+  const [hidden, hide] = useState<string[]>(() =>
+    JSON.parse(localStorage.hiddenWidgets || "[]"),
+  );
+  useEffect(() => {
+    localStorage.widgets = JSON.stringify(order);
+    localStorage.hiddenWidgets = JSON.stringify(hidden);
+  }, [hidden, order]);
+  const [from, start] = useState(today().slice(0, 7) + "-01"),
     [to, end] = useState(today().slice(0, 10)),
     [type, filter] = useState(""),
     [billing, include] = useState(false),
@@ -114,8 +130,39 @@ const defaults=['Active clients','Planned','Delivered','Platform publications','
           Print / Save PDF
         </button>
       </section>
-<details className="controls"><summary>Arrange report cards</summary>{order.map((key,i)=><section key={key}><label><input type="checkbox" checked={!hidden.includes(key)} onChange={()=>hide(hidden.includes(key)?hidden.filter(k=>k!==key):hidden.concat(key))}/>{key}</label><button disabled={!i} onClick={()=>{const a=[...order];a.splice(i,1);a.splice(i-1,0,key);reorder(a)}}>Move up</button></section>)}</details>
- {error}
+      <details className="controls">
+        <summary>Arrange report cards</summary>
+        {order.map((key, i) => (
+          <section key={key}>
+            <label>
+              <input
+                type="checkbox"
+                checked={!hidden.includes(key)}
+                onChange={() =>
+                  hide(
+                    hidden.includes(key)
+                      ? hidden.filter((k) => k !== key)
+                      : hidden.concat(key),
+                  )
+                }
+              />
+              {key}
+            </label>
+            <button
+              disabled={!i}
+              onClick={() => {
+                const a = [...order];
+                a.splice(i, 1);
+                a.splice(i - 1, 0, key);
+                reorder(a);
+              }}
+            >
+              Move up
+            </button>
+          </section>
+        ))}
+      </details>
+      {error}
       {report && (
         <div className="report">
           <h1>SocialPulse · Progress report</h1>
@@ -141,12 +188,15 @@ const defaults=['Active clients','Planned','Delivered','Platform publications','
               ).length,
               "Active campaigns": report.active.length,
               "Campaign budgets": amount(report.budgets),
-            }).filter(([k])=>!hidden.includes(k)).sort(([a],[b])=>order.indexOf(a)-order.indexOf(b)).map(([k, v]) => (
-              <article key={k}>
-                <small>{k}</small>
-                <h2>{v}</h2>
-              </article>
-            ))}
+            })
+              .filter(([k]) => !hidden.includes(k))
+              .sort(([a], [b]) => order.indexOf(a) - order.indexOf(b))
+              .map(([k, v]) => (
+                <article key={k}>
+                  <small>{k}</small>
+                  <h2>{v}</h2>
+                </article>
+              ))}
           </div>
           <h2>Client deliveries</h2>
           {report.clients.map((c: R) => {
@@ -188,7 +238,15 @@ const defaults=['Active clients','Planned','Delivered','Platform publications','
             <p key={id}>
               {d.day} · {name(d.content)} · {d.platform} · {d.provenance}
               <br />
-              {["views", "reach", "likes", "shares","impressions","reposts","replies"]
+              {[
+                "views",
+                "reach",
+                "likes",
+                "shares",
+                "impressions",
+                "reposts",
+                "replies",
+              ]
                 .map((k) => k + " " + (d[k] ?? "N/A"))
                 .join(" · ")}
             </p>

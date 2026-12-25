@@ -35,12 +35,12 @@ Status: **in progress**. This is the master backlog and definition of done, not 
 - [x] P2-02 Capture title, client, caption, hashtags, contributors, target platforms, planned date and actual outcomes separately.
 - [x] P2-03 Manual status/approval/feedback and per-platform URL/outcome/date publishing history; no network call.
 - [x] P2-04 Implement local private persistent asset store and storage adapter interface; configurable root path.
-- [ ] P2-05 Upload validated images/videos/attachments, handle size/progress/failure; drag and drop.
+- [x] P2-05 Upload validated images/videos/attachments, handle size/progress/failure; drag and drop.
 - [x] P2-06 Preserve original bytes/checksum; generate image/video previews and cover thumbnails without replacing originals.
 - [x] P2-07 Version history with separate originals for revisions; associate with content and notes.
 - [x] P2-08 Media gallery grouped by client/year/month, search/type/date filters, playable video and original download.
-- [ ] P2-09 Storage usage dashboard by client/backend; informative out-of-space error.
-- [ ] P2-10 Authorization/range download checks, private storage, path traversal tests, confirmed file deletion/reference validation.
+- [x] P2-09 Storage usage dashboard by client/backend; informative out-of-space error.
+- [x] P2-10 Authorization/range download checks, private storage, path traversal tests, confirmed file deletion/reference validation.
 - [x] P2-11 Handle missing legacy media honestly and test content files survive restart and cleanup regression.
 **Gate:** a real test poster and reel with multiple versions can be accessed/downloaded after restart.
 
@@ -52,7 +52,7 @@ Status: **in progress**. This is the master backlog and definition of done, not 
 - [x] P3-05 Client colors/type/status filters, clear planned vs actual labels and visually distinguish overdue/completed.
 - [x] P3-06 Click-to-open/create record from calendar, drag editable planned events to reschedule the underlying record.
 - [x] P3-07 Task/activity creation and completion for shoots, meetings, festivals and other activities; client/context links.
-- [ ] P3-08 Indian festival/special day list, editable verified dates and filters; distinguish full-day dates.
+- [x] P3-08 Indian festival/special day list, editable verified dates and filters; distinguish full-day dates.
 - [x] P3-09 Test timezone/local midnight/month boundary behaviour and three views update from one edit.
 **Gate:** one content update changes client timeline/calendar, master calendar and source with no duplicated manual record.
 
@@ -62,7 +62,7 @@ Status: **in progress**. This is the master backlog and definition of done, not 
 - [x] P4-03 Convert note/action into linked task or custom reminder; timeline includes meaningful notes/feedback.
 - [x] P4-04 Local notification centre with configurable date/relative triggers, read/dismiss.
 - [x] P4-05 Publishing/deadline/approval/overdue rules; rescheduling cancels/resets pending alert as appropriate.
-- [ ] P4-06 Festival and report reminders; hooks for billing/contract/target reminders implemented fully in Phase 5.
+- [x] P4-06 Festival and report reminders; hooks for billing/contract/target reminders implemented fully in Phase 5.
 - [x] P4-07 Persistent deduplicated reminder worker, restart catch-up, error and pending state; no publisher.
 - [x] P4-08 Optional Google Calendar authorization/settings (selected calendar, selected event kinds, minimal sensitive data).
 - [x] P4-09 Durable sync outbox create/update/delete with stable mapping/dedup; retry, status and disconnect.
@@ -88,14 +88,14 @@ Status: **in progress**. This is the master backlog and definition of done, not 
 - [x] P6-06 Monthly/quarterly trends and recent actual creative previews.
 - [x] P6-07 Client/date/type filters, dashboard widget visibility and arrangement persistence; client Analytics tab.
 - [x] P6-08 CEO report view and PDF with report period, charts, preview, optional sensitive billing; same filters and totals.
-- [ ] P6-09 Test PDF opens, correct data and multi-page layout with no clipping.
+- [x] P6-09 Test PDF opens, correct data and multi-page layout with no clipping.
 - [x] P6-10 Global search across client/content/note/campaign/media metadata with source links.
 - [x] P6-11 Quick add anywhere, Ctrl+K command palette and keyboard shortcuts; no inactive controls.
 - [x] P6-12 Bulk structured import/export with preview/errors; no silent overwrite.
 **Gate:** a filtered report and its PDF agree exactly; source metrics clearly labeled.
 
 ## Phase 7 — PWA, offline records, reliability and release
-- [ ] P7-01 Design PWA cache/outbox early (Phase 1), finish service worker/manifest/installable app; document local secure-origin constraints.
+- [x] P7-01 Design PWA cache/outbox early (Phase 1), finish service worker/manifest/installable app; document local secure-origin constraints.
 - [x] P7-02 Persist selected record cache and queued offline edits in IndexedDB; survive reload when local backend is unavailable.
 - [x] P7-03 Idempotent operation replay and optimistic version conflict UI; avoid duplicate creations/edits or silent losses.
 - [x] P7-04 Visible network/backend/sync status, reconnect/retry, auth expiration handling; offline media transfer not claimed.
@@ -106,13 +106,13 @@ Status: **in progress**. This is the master backlog and definition of done, not 
 - [x] P7-09 Validate local setup on Windows or document test limitation; clear README with run, build, data path, optional Google setup and limitations.
 - [x] P7-10 Repeat exclusion tests: no social publishing, SEO, social OAuth, destructive age cleanup; client/CEO accounts not introduced.
 - [ ] P7-11 Operator approves migration/production switch separately; retain rollback files and check migration report.
-- [ ] P7-12 Final report: features, test evidence, unverified live API/OS limitations and blockers; checklist updated honestly.
+- [x] P7-12 Final report: features, test evidence, unverified live API/OS limitations and blockers; checklist updated honestly.
 **Gate:** local-first marketing workspace passes the acceptance scenario; live Google Calendar validation tracked separately if unavailable.
 
 ## Project-wide done criteria
 - [ ] All in-scope SRS FR-01 to FR-14 trace to implemented, verifiable behaviour.
 - [ ] Clients' full timelines and individual calendars are first-class, backed by the same records as master calendar/dashboard.
 - [ ] Permanent real assets and revisions are readable; backup/restore documented and tested on synthetic data.
-- [ ] Excluded product capabilities are absent from active UI/runtime and cannot be triggered by date/status changes.
-- [ ] No real credentials, databases, or client binary content committed or silently transferred.
-- [ ] Remaining unknowns, proposed defaults and unfinished integrations are clearly documented.
+- [x] Excluded product capabilities are absent from active UI/runtime and cannot be triggered by date/status changes.
+- [x] No real credentials, databases, or client binary content committed or silently transferred.
+- [x] Remaining unknowns, proposed defaults and unfinished integrations are clearly documented.

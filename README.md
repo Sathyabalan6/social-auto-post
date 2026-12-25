@@ -5,7 +5,7 @@ Only src/server.js and the new web build are supported. Legacy source, Docker fi
 ## Windows setup
 Use Node 24, npm ci, npm run build, npm run setup, then npm start. Open http://127.0.0.1:3210. The hidden password prompt runs locally once. Default data lives under ~/.socialpulse. Set SOCIALPULSE_HOME in the process before setup and startup to use a different private folder outside the repo. Never point it at legacy files. Dates entered in the UI use India time.
 Run npm test after building. Browser tests use installed Chrome. Do not run legacy test files. No existing data is automatically imported.
-Install FFmpeg on PATH for media and tests. Files stay under originals in the private workspace folder. Limit 512 MiB per file. Rejected or interrupted writes may leave unreferenced files. No automatic removal.
+Install FFmpeg on PATH for media and tests. Files stay under originals in the private workspace folder. Limit 512 MiB for media and 20 MiB for PDF attachments. Rejected or interrupted writes may leave unreferenced files. No automatic removal.
 
 ## Local backups
 Finish pending edits, stop the server and choose unused private directories outside this checkout. From the same environment run
@@ -20,3 +20,10 @@ Use a single browser tab at the same loopback address. The app shell caches only
 
 ### Optional calendar
 Leave GOOGLE_CLIENT_ID, GOOGLE_CLIENT_SECRET and CALENDAR_KEY unset for normal local use. To opt in, use an owned dedicated calendar, a Google OAuth client with redirect http://127.0.0.1:3210/calendar-return and a separate random 32-byte hex CALENDAR_KEY kept in a protected environment. Do not put these values in the repo. Use the exact 127.0.0.1 address. In Reminder select event types and calendar ID, then consent. This can synchronize all eligible records, including historical items. Changes to selection may remove previously mapped remote events. Disconnect stops new dispatch and clears the stored token. Revoke separately in Google. Mock HTTP verified only. No live authorization tested.
+
+## Local release checks
+Run npm run lint (Prettier check), npm run build (strict TypeScript and Vite) and npm test (synthetic integration suite and installed Chrome). The app uses loopback as a browser secure context. Open the local site in Chrome or Edge and use the browser install option where available. Offline records work after first sign-in and service-worker activation. Browser installation itself still needs verification. Production data remains outside this test plan.
+
+Original license and authorship remain in LICENSE and package.json. Express, Helmet, Zod, React, React DOM, Vite, PapaParse, read-excel-file, pdf-lib, fflate, Prettier and the type packages are MIT. TypeScript, Playwright and idb-keyval are Apache-2.0. Refer to the lockfile for transitive packages. FFmpeg and Chrome are external installations and are not redistributed.
+
+A schedule or Published status never sends a social post. To review outstanding release work see [the checklist](docs/socialpulse/06-IMPLEMENTATION-CHECKLIST.md) and [evidence](docs/socialpulse/08-DECISIONS-AND-PROGRESS.md). The historical repository and local baseline are for recovery only. Keep the original .env, databases, uploads and backup-local private. Avoid staging unrelated folders.

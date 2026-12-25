@@ -43,13 +43,13 @@ Update proposed decisions when confirmed. Record dates, rationale, consequences;
 | Phase | State | Evidence / blocker |
 |---|---|---|
 | 0 Audit/safety | Passed | 0097f1d |
-| 1 Foundation/clients | In progress | See evidence below |
-| 2 Content/assets | In progress | See evidence below |
-| 3 Timeline/calendar/tasks | In progress | See evidence below |
-| 4 Notes/reminders/sync | In progress | See evidence below |
-| 5 Targets/campaign/billing | In progress | See evidence below |
-| 6 Reports/productivity | In progress | See evidence below |
-| 7 PWA/release | In progress | See evidence below |
+| 1 Foundation/clients | Synthetic checks passed | See evidence below |
+| 2 Content/assets | Synthetic checks passed | See evidence below |
+| 3 Timeline/calendar/tasks | Synthetic checks passed | See evidence below |
+| 4 Notes/reminders/sync | Mock verified, live pending | See evidence below |
+| 5 Targets/campaign/billing | Synthetic checks passed | See evidence below |
+| 6 Reports/productivity | Synthetic checks passed | See evidence below |
+| 7 PWA/release | Release pending | See evidence below |
 
 ## Log template (append after each work session)
 - Date / phase / checklist IDs:
@@ -111,3 +111,10 @@ Follow-up. npm run build and npm test 10/10. Injected mock HTTP verifies state c
 npm run build and npm test passed 11/11 after fixing Ctrl+K focus. Migration dry run now validates with transactional rollback. Synthetic copy inserted four entities (client, scheduled creative, evidenced publication and snapshot), second pass zero. Snapshot zero counts with no supporting raw evidence stay unknown. Legacy media references are flagged for manual recovery, no automatic media import. No live migration.
 Chrome tests cover calendar drag and editor, three views, Ctrl+K record lookup, pinned meeting notes, literal markup rendering, attachments, media type filter, CSV/XLSX preview and commit, new JSON import and private export, saved widget preferences, PDF, offline replay and conflicts. Verified 1280 light and 375 dark layout. Replaced clipped mobile tabs with a section picker. Campaign-task link, storage usage sums, reversible removal with confirmation and revision protection verified. Permanent deletion remains disabled.
 Correction to dependency note: idb-keyval is Apache 2.0. See package lock. All tests use synthetic data.
+
+## Release checkpoint · Windows, Node 24.20.0, npm 11.19
+- npm run lint (Prettier), npm run build (tsc --noEmit and Vite) and npm test passed. 11 tests, zero skipped. No legacy test execution. A separate fresh test directory with copied package files and web sources passed npm ci --ignore-scripts --prefer-offline --no-audit --no-fund and npm run build.
+- Synthetic media included an actual one-page PDF dropped on a note, generated poster and reel revisions, range responses and byte comparisons, backup and restore. Mocked low disk returned 507. Oversized transfers are bounded. Archive requires the file ID and confirmation, rejects referenced parents, hides access and can restore. No irreversible purge. Unregistered failed uploads may remain on disk.
+- Report and festival alerts tested. Chrome rendered a three-page A4 progress report, opened by pdf-lib. pdftotext found all 26 fixture channels and all three pdftoppm pages were visually checked with no clipping. Manual browser checks were run from ignored temporary test-results scripts. Chrome Page.getInstallabilityErrors returned [] with a fresh persistent profile after service worker activation. No installation on the operator profile. Edited a synthetic Republic Day date, filtered the calendar by Festival and checked All day. Fixed-date templates only, verify yearly and enter movable regional festivals manually.
+- Original posts.sqlite, WAL and SHM SHA256 still match the backup. Local uploads remains empty. No private binaries in the branch diff. No push or live data switch.
+- Release remains open. P4-11 needs a designated authorized Google test calendar. P7-07 and P7-08 need the full operator walkthrough and comprehensive visual/keyboard coverage. Current tests cover selected synthetic journeys. P7-11 requires separate migration and switch approval after reviewing the staged issues. Unverified legacy files must be located manually. Single-tab offline records only. Financial display assumes two decimal places. Restore does not reconnect Google. Never run the old scheduler.
