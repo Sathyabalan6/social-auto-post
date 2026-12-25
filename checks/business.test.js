@@ -10,7 +10,7 @@ test("balances, budgets, renewal and unique monthly deliveries", async (t) => {
     services: "Design",
     renewal: "2026-01-01",
   });
-  await add("Campaign", {
+  const campaign = await add("Campaign", {
     ...period,
     objective: "Growth",
     budget: 32000,
@@ -18,6 +18,8 @@ test("balances, budgets, renewal and unique monthly deliveries", async (t) => {
     platform: "X",
     status: "Active",
   });
+  const linked = await add("Task", { type: "Campaign", campaign: campaign.id });
+  assert.equal(linked.data.campaign, campaign.id);
   const bill = (
     await add("Billing", { amount: 10000, currency: "INR", due: "2025-01-15" })
   ).id;

@@ -106,3 +106,8 @@ npm run build and npm test 9/9. Chrome offline reload, single replay version inc
 
 ## Phase 4
 Follow-up. npm run build and npm test 10/10. Injected mock HTTP verifies state check, encrypted token storage, minimal event insertion, update and disconnect. Sync disabled without settings and authorization. Queue scoped to calendar. Real provider responses and live sync unverified (P4-11). Restored workspaces clear calendar authorization.
+
+## Cross-phase verification • Windows, Node 24.20
+npm run build and npm test passed 11/11 after fixing Ctrl+K focus. Migration dry run now validates with transactional rollback. Synthetic copy inserted four entities (client, scheduled creative, evidenced publication and snapshot), second pass zero. Snapshot zero counts with no supporting raw evidence stay unknown. Legacy media references are flagged for manual recovery, no automatic media import. No live migration.
+Chrome tests cover calendar drag and editor, three views, Ctrl+K record lookup, pinned meeting notes, literal markup rendering, attachments, media type filter, CSV/XLSX preview and commit, new JSON import and private export, saved widget preferences, PDF, offline replay and conflicts. Verified 1280 light and 375 dark layout. Replaced clipped mobile tabs with a section picker. Campaign-task link, storage usage sums, reversible removal with confirmation and revision protection verified. Permanent deletion remains disabled.
+Correction to dependency note: idb-keyval is Apache 2.0. See package lock. All tests use synthetic data.

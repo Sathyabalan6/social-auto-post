@@ -27,6 +27,10 @@ const schemas = {
     platform: name,
     day: z.iso.date(),
     provenance: name,
+    captured: z.iso.datetime().optional(),
+    impressions: metric,
+    replies: metric,
+    reposts: metric,
     views: metric,
     reach: metric,
     likes: metric,
@@ -86,6 +90,8 @@ const schemas = {
     type: name,
   }),
   Task: z.strictObject({
+    campaign: id.optional(),
+    content: id.optional(),
     lead,
     source: id.optional(),
     ...common,
@@ -215,7 +221,13 @@ function open(root = home) {
         "create table calendar(id integer primary key,name text,kinds text,secret blob);pragma user_version=4",
       ),
     );
-  if (v > 4) throw Error("Unsupported version");
+  if (v < 5)
+    transaction(db, () =>
+      db.exec(
+        "create table removed(file text primary key references files(id),stamp text);pragma user_version=5",
+      ),
+    );
+  if (v > 5) throw Error("Unsupported version");
   return db;
 }
 function fail(message, status = 400) {
@@ -275,6 +287,12 @@ function save(db, input) {
     !z.iso.datetime({ local: true }).safeParse(data.planned).success
   )
     fail("Invalid date");
+  if (
+    data.campaign &&
+    (get(db, data.campaign)?.kind !== "Campaign" ||
+      get(db, data.campaign)?.client !== client)
+  )
+    fail("Invalid campaign");
   if (data.source && get(db, data.source)?.client !== client)
     fail("Invalid source");
   if (
@@ -294,9 +312,9 @@ function save(db, input) {
     !data.archived &&
     db
       .prepare(
-        "select 1 from records where kind='Metric' and id!=? and json_extract(data,'$.content')=? and lower(json_extract(data,'$.platform'))=lower(?) and json_extract(data,'$.day')=? and coalesce(json_extract(data,'$.archived'),0)=0",
+        "select 1 from records where kind='Metric' and id!=? and json_extract(data,'$.content')=? and lower(json_extract(data,'$.platform'))=lower(?) and json_extract(data,'$.day')=? and coalesce(json_extract(data,'$.captured'),'')=? and coalesce(json_extract(data,'$.archived'),0)=0",
       )
-      .get(key, data.content, data.platform, data.day)
+      .get(key, data.content, data.platform, data.day, data.captured || "")
   )
     fail("Duplicate performance snapshot");
   if (data.start > data.end) fail("End precedes start");

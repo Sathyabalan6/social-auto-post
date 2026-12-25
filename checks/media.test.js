@@ -98,6 +98,22 @@ test("draft, outcomes, file revisions and persistent byte ranges", async (t) => 
       );
     }
   }
+  const files = await call("files");
+  const child = files.find((f) => f.parent);
+  await call(
+    "files/" + child.parent + "/archive",
+    { confirm: child.parent },
+    409,
+  );
+  await call("files/" + child.id + "/archive", {}, 400);
+  await call("files/" + child.id + "/archive", { confirm: child.id });
+  assert.equal((await call("removed")).length, 1);
+  assert.equal(
+    (await call("usage")).clients[0].bytes,
+    files.reduce((n, f) => n + f.bytes, 0),
+  );
+  await call("files/" + child.id + "/restore", {});
+  assert.equal((await call("files")).length, 4);
   db.close();
   const reopened = require("../src/store").open(root);
   for (const row of reopened.prepare("select * from files").all())

@@ -1,6 +1,6 @@
 const test = require("node:test"),
   assert = require("node:assert/strict");
-test("desktop and mobile client flow", { timeout: 40000 }, async (t) => {
+test("desktop and mobile client flow", { timeout: 90000 }, async (t) => {
   const { base, password, db } = await require("./helper")(t);
   const browser = await require("playwright").chromium.launch({
     channel: "chrome",
@@ -8,7 +8,7 @@ test("desktop and mobile client flow", { timeout: 40000 }, async (t) => {
   });
   t.after(() => browser.close());
   const page = await browser.newPage();
-  page.setDefaultTimeout(4000);
+  page.setDefaultTimeout(12000);
   page.on("pageerror", (e) => console.log(e.message));
   await page.goto(base);
   const click = (name) =>

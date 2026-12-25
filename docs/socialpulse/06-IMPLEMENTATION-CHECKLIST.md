@@ -21,7 +21,7 @@ Status: **in progress**. This is the master backlog and definition of done, not 
 - [x] P1-01 Create React/TypeScript/Vite frontend and integration with retained Express backend; establish local build/run scripts.
 - [x] P1-02 Reuse or implement secure single-operator login/logout; no employee/client accounts.
 - [x] P1-03 Add versioned SQLite schema, FK/index checks, explicit record IDs/version fields; no destructive live migration.
-- [ ] P1-04 Implement dry-run migration mappings, idempotency, issue output and test migration twice on a copy.
+- [x] P1-04 Implement dry-run migration mappings, idempotency, issue output and test migration twice on a copy.
 - [x] P1-05 Implement responsive premium UI shell, navigation, light/dark theme and keyboard/focus accessibility.
 - [x] P1-06 Client CRUD, archive/restore, search/filter, logo/color, company/industry/description.
 - [x] P1-07 Contacts, informational social handles/URLs, brand colours/fonts/logos/guidelines, services.
@@ -37,8 +37,8 @@ Status: **in progress**. This is the master backlog and definition of done, not 
 - [x] P2-04 Implement local private persistent asset store and storage adapter interface; configurable root path.
 - [ ] P2-05 Upload validated images/videos/attachments, handle size/progress/failure; drag and drop.
 - [x] P2-06 Preserve original bytes/checksum; generate image/video previews and cover thumbnails without replacing originals.
-- [ ] P2-07 Version history with separate originals for revisions; associate with content and notes.
-- [ ] P2-08 Media gallery grouped by client/year/month, search/type/date filters, playable video and original download.
+- [x] P2-07 Version history with separate originals for revisions; associate with content and notes.
+- [x] P2-08 Media gallery grouped by client/year/month, search/type/date filters, playable video and original download.
 - [ ] P2-09 Storage usage dashboard by client/backend; informative out-of-space error.
 - [ ] P2-10 Authorization/range download checks, private storage, path traversal tests, confirmed file deletion/reference validation.
 - [x] P2-11 Handle missing legacy media honestly and test content files survive restart and cleanup regression.
@@ -49,16 +49,16 @@ Status: **in progress**. This is the master backlog and definition of done, not 
 - [x] P3-02 Client timeline shows meaningful past lifecycle events with dates, filters, previews and source links.
 - [x] P3-03 Ensure planned dates vs actual publication/completion events are distinct and timeline excludes unrelated clients.
 - [x] P3-04 Master and per-client calendars read the same canonical records; day/week/month views.
-- [ ] P3-05 Client colors/type/status filters, clear planned vs actual labels and visually distinguish overdue/completed.
-- [ ] P3-06 Click-to-open/create record from calendar, drag editable planned events to reschedule the underlying record.
+- [x] P3-05 Client colors/type/status filters, clear planned vs actual labels and visually distinguish overdue/completed.
+- [x] P3-06 Click-to-open/create record from calendar, drag editable planned events to reschedule the underlying record.
 - [x] P3-07 Task/activity creation and completion for shoots, meetings, festivals and other activities; client/context links.
 - [ ] P3-08 Indian festival/special day list, editable verified dates and filters; distinguish full-day dates.
 - [x] P3-09 Test timezone/local midnight/month boundary behaviour and three views update from one edit.
 **Gate:** one content update changes client timeline/calendar, master calendar and source with no duplicated manual record.
 
 ## Phase 4 — Notes and reminders; Google Calendar one-way sync (FR-07, FR-08, FR-09)
-- [ ] P4-01 General/detailed client notes, dated meeting notes, change requests, content feedback with rich text.
-- [ ] P4-02 Pin/search notes across clients, safe render/sanitize formatted text, attach reference files.
+- [x] P4-01 General/detailed client notes, dated meeting notes, change requests, content feedback with rich text.
+- [x] P4-02 Pin/search notes across clients, safe render/sanitize formatted text, attach reference files.
 - [x] P4-03 Convert note/action into linked task or custom reminder; timeline includes meaningful notes/feedback.
 - [x] P4-04 Local notification centre with configurable date/relative triggers, read/dismiss.
 - [x] P4-05 Publishing/deadline/approval/overdue rules; rescheduling cancels/resets pending alert as appropriate.
@@ -73,7 +73,7 @@ Status: **in progress**. This is the master backlog and definition of done, not 
 ## Phase 5 — Contracts, targets, basic campaigns and billing (FR-01, FR-10, FR-11)
 - [x] P5-01 Client contracts/services, start/end/renewal dates, renewal alerts, timeline/calendar.
 - [x] P5-02 Monthly client/content-type targets with validation for period and count; calculate progress.
-- [ ] P5-03 Basic campaign name/objective/platform/dates/budget/status/notes; linked client/activity; no ad API.
+- [x] P5-03 Basic campaign name/objective/platform/dates/budget/status/notes; linked client/activity; no ad API.
 - [x] P5-04 Basic payment obligations, due dates, partial/complete payments, currency minor-unit accounting, outstanding views.
 - [x] P5-05 Due/overdue payments, contract expiry and target shortfall notifications; dates in client/master calendar.
 - [x] P5-06 Verify partial payment arithmetic, monthly boundaries, target absent vs zero, budget vs spend labels.
@@ -81,17 +81,17 @@ Status: **in progress**. This is the master backlog and definition of done, not 
 
 ## Phase 6 — Performance, dashboard, reporting & productivity (FR-12, FR-13, FR-14)
 - [x] P6-01 Manual social metrics entry with snapshot date/platform/source; nullable values preserve N/A.
-- [ ] P6-02 CSV/Excel performance import preview, map client/content/platform, flag duplicate/unmatched and commit safely.
+- [x] P6-02 CSV/Excel performance import preview, map client/content/platform, flag duplicate/unmatched and commit safely.
 - [x] P6-03 Common filtered report query service with explicit delivery counting and metric definitions.
 - [x] P6-04 Dashboard: active clients, monthly posters/reels, target vs actual, client comparison, planned vs published.
 - [x] P6-05 Dashboard: pending approvals/overdue, views/reach/engagement, campaigns/budgets, outstanding/renewals.
 - [x] P6-06 Monthly/quarterly trends and recent actual creative previews.
-- [ ] P6-07 Client/date/type filters, dashboard widget visibility and arrangement persistence; client Analytics tab.
+- [x] P6-07 Client/date/type filters, dashboard widget visibility and arrangement persistence; client Analytics tab.
 - [x] P6-08 CEO report view and PDF with report period, charts, preview, optional sensitive billing; same filters and totals.
 - [ ] P6-09 Test PDF opens, correct data and multi-page layout with no clipping.
-- [ ] P6-10 Global search across client/content/note/campaign/media metadata with source links.
-- [ ] P6-11 Quick add anywhere, Ctrl+K command palette and keyboard shortcuts; no inactive controls.
-- [ ] P6-12 Bulk structured import/export with preview/errors; no silent overwrite.
+- [x] P6-10 Global search across client/content/note/campaign/media metadata with source links.
+- [x] P6-11 Quick add anywhere, Ctrl+K command palette and keyboard shortcuts; no inactive controls.
+- [x] P6-12 Bulk structured import/export with preview/errors; no silent overwrite.
 **Gate:** a filtered report and its PDF agree exactly; source metrics clearly labeled.
 
 ## Phase 7 — PWA, offline records, reliability and release
@@ -99,11 +99,11 @@ Status: **in progress**. This is the master backlog and definition of done, not 
 - [x] P7-02 Persist selected record cache and queued offline edits in IndexedDB; survive reload when local backend is unavailable.
 - [x] P7-03 Idempotent operation replay and optimistic version conflict UI; avoid duplicate creations/edits or silent losses.
 - [x] P7-04 Visible network/backend/sync status, reconnect/retry, auth expiration handling; offline media transfer not claimed.
-- [ ] P7-05 Protect private API/asset access/cache; loopback default; validate upload paths, tokens/secrets, input/notes.
+- [x] P7-05 Protect private API/asset access/cache; loopback default; validate upload paths, tokens/secrets, input/notes.
 - [x] P7-06 Document consistent manual backup/restore + test with synthetic data.
 - [ ] P7-07 End-to-end local acceptance tests and source-migration tests pass; run lints/typecheck/build with exact commands.
 - [ ] P7-08 Visual test desktop/mobile light/dark flows; keyboard operations, responsive no overflow, loading/error/empty states.
-- [ ] P7-09 Validate local setup on Windows or document test limitation; clear README with run, build, data path, optional Google setup and limitations.
+- [x] P7-09 Validate local setup on Windows or document test limitation; clear README with run, build, data path, optional Google setup and limitations.
 - [x] P7-10 Repeat exclusion tests: no social publishing, SEO, social OAuth, destructive age cleanup; client/CEO accounts not introduced.
 - [ ] P7-11 Operator approves migration/production switch separately; retain rollback files and check migration report.
 - [ ] P7-12 Final report: features, test evidence, unverified live API/OS limitations and blockers; checklist updated honestly.

@@ -92,7 +92,7 @@ function events(db, scope) {
         previous = item;
       }
     }
-    for (const f of db.prepare("select * from files where record=?").all(r.id))
+    for (const f of db.prepare("select * from files where record=? and id not in(select file from removed)").all(r.id))
       emit("Uploaded", ist(f.created), f.id, {
         file: f.id,
         detail: f.name,

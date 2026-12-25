@@ -90,8 +90,47 @@ class Disk {
 }
 module.exports = function assets(app, db, root) {
   const disk = new Disk(root);
+  app.get("/api/usage", (_, res) => {
+    const s = fs.statfsSync(disk.dir);
+    res.json({
+      free: s.bavail * s.bsize,
+      clients: db
+        .prepare("select client,sum(bytes) bytes from files group by client")
+        .all(),
+    });
+  });
+  app.post("/api/files/:id/archive", (req, res) => {
+    const id = req.params.id;
+    if (req.body?.confirm !== id) fail("Confirmation required");
+    if (!db.prepare("select id from files where id=?").get(id))
+      fail("Unknown file");
+    if (db.prepare("select 1 from files where parent=?").get(id))
+      fail("Revisions depend on this file", 409);
+    db.prepare("insert or ignore into removed values(?,?)").run(
+      id,
+      new Date().toISOString(),
+    );
+    res.json({});
+  });
+  app.post("/api/files/:id/restore", (req, res) => {
+    db.prepare("delete from removed where file=?").run(req.params.id);
+    res.json({});
+  });
+  app.get("/api/removed", (_, res) =>
+    res.json(
+      db
+        .prepare("select * from files where id in(select file from removed)")
+        .all(),
+    ),
+  );
   app.get("/api/files", (_, res) =>
-    res.json(db.prepare("select * from files order by created desc").all()),
+    res.json(
+      db
+        .prepare(
+          "select * from files where id not in(select file from removed) order by created desc",
+        )
+        .all(),
+    ),
   );
   app.post("/api/files/:record", async (req, res) => {
     const r = get(db, req.params.record);
@@ -110,7 +149,9 @@ module.exports = function assets(app, db, root) {
     if (
       parent &&
       !db
-        .prepare("select 1 from files where id=? and record=?")
+        .prepare(
+          "select 1 from files where id=? and record=? and id not in(select file from removed)",
+        )
         .get(parent, r.id)
     )
       fail("Wrong revision");
@@ -140,7 +181,11 @@ module.exports = function assets(app, db, root) {
     res.json({ id });
   });
   app.get("/api/files/:id", (req, res) => {
-    const f = db.prepare("select * from files where id=?").get(req.params.id);
+    const f = db
+      .prepare(
+        "select * from files where id=? and id not in(select file from removed)",
+      )
+      .get(req.params.id);
     if (!f) return res.sendStatus(404);
     const thumb = req.query.preview && f.mime !== "application/pdf";
     if (!thumb && (req.query.download || f.mime === "application/pdf"))
