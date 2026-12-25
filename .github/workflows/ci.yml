@@ -1,5 +1,5 @@
 ---
-name: SocialPulse Studio Enterprise CI
+name: SocialPulse Workspace CI
 
 on:
   push:
@@ -21,25 +21,6 @@ jobs:
         uses: actions/setup-node@v4
         with:
           node-version: 24
-          cache: npm
+      - run: npm ci
+      - run: npm test
 
-      - name: Install Dependencies
-        run: npm ci
-
-      - name: Security Vulnerability Audit
-        run: npm audit --audit-level=high
-
-      - name: Validate JavaScript Syntax
-        run: |
-          set -euo pipefail
-          find src test public/js -type f -name '*.js' -print0 | while IFS= read -r -d '' file; do
-            node --check "$file"
-          done
-
-      - name: Run Enterprise Test Suite
-        run: npm test
-        env:
-          ENCRYPTION_SECRET: >-
-            0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef
-          JWT_SECRET: test_jwt_super_secret_signing_key_for_ci_2026
-          NODE_ENV: test

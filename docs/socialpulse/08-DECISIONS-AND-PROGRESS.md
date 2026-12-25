@@ -1,0 +1,82 @@
+# Decision log and implementation progress
+
+Initial state: requirements documented; implementation not started; supplied code inspected statically, not run.
+
+## Confirmed decisions
+| ID | Decision |
+|---|---|
+| D01 | Personal single-operator workspace, CEO sees own app dashboard/PDF. |
+| D02 | Local hosting, installable responsive PWA, offline record edits (not full offline media uploads/downloads). |
+| D03 | New frontend, retain/refactor useful existing backend. |
+| D04 | Premium Apple-inspired original UI, light and dark, global search, shortcuts, Ctrl+K, quick-add, drag/drop, customizable widgets, bulk import/export. |
+| D05 | Permanent original posters/reels and versions, previews/downloads, client/year/month folders, usage dashboard, flexible backend. |
+| D06 | Mandatory client workspace with complete work timeline and per-client calendar; one master calendar globally. |
+| D07 | Manual external publishing only, no publishing engine executing. |
+| D08 | Client data incl contacts, links, brand, services, contracts, targets, budgets, notes, payments. |
+| D09 | Customizable content statuses, recorded approval/feedback and per-platform actual publication details. |
+| D10 | Calendar day/week/month, drag-drop, client/type/status filter, festival calendar, one-way Google sync. |
+| D11 | In-app and Google Calendar reminders for agreed events, deadlines and reports. |
+| D12 | SEO entirely excluded; basic advertising and billing tracking only. |
+| D13 | Social metrics manual/CSV/Excel imports now, optional read-only analytics integrations future only. |
+| D14 | Internal Power BI-style dashboard plus PDF reports, no actual Power BI integration. |
+
+## Proposed defaults pending confirmation or implementation audit
+| ID | Proposed decision | Status |
+|---|---|---|
+| P01 | React/Vite/TypeScript, UI library and calendar/chart libraries after license/fit check; retain Node/Express/SQLite WAL. | Proposed |
+| P02 | Asia/Kolkata default timezone, INR default currency, minor-unit money storage. | Proposed |
+| P03 | Count unique content deliveries once and platform publications separately; report basis explicit. | Proposed |
+| P04 | Initial status templates mapped to stable reporting categories; arbitrary user labels supported. | Proposed |
+| P05 | Manual backup/restore recommended even though automatic backups not selected. | Proposed |
+| P06 | Storage adapter local filesystem first; configure later optional cloud paths according to need; file-size/disk limits set after audit. | Proposed |
+| P07 | Conservative minimal Google event details, configurable calendar and event types. .ics export optional fallback. | Proposed |
+| P08 | Report branding and ability to include/exclude billing; no accidental private data sharing. | Proposed |
+| P09 | Reminder offsets, overdue and target-risk thresholds, festival data source/yearly review. | Proposed |
+| P10 | Source migration treatment for ambiguous publishing status and missing files; no guessing. | Proposed |
+| P11 | Offline conflict UI and stable operation IDs; no offline write loss. Actual support depends on browser/platform. | Proposed |
+| P12 | Legacy publishing source may be preserved separately, active execution completely removed. | Proposed |
+| P13 | PDF technology and open-source library selections to be decided after inspection. | Proposed |
+
+Update proposed decisions when confirmed. Record dates, rationale, consequences; if a change contradicts product scope get operator approval before proceeding. Do not mark a decision confirmed simply because an agent chose it.
+
+## Phase status
+| Phase | State | Evidence / blocker |
+|---|---|---|
+| 0 Audit/safety | Not started | Static preliminary observations only; no runtime test |
+| 1 Foundation/clients | Not started | — |
+| 2 Content/assets | Not started | — |
+| 3 Timeline/calendar/tasks | Not started | — |
+| 4 Notes/reminders/sync | Not started | — |
+| 5 Targets/campaign/billing | Not started | — |
+| 6 Reports/productivity | Not started | — |
+| 7 PWA/release | Not started | — |
+
+## Log template (append after each work session)
+- Date / phase / checklist IDs:
+- Summary of implementation:
+- Files changed:
+- Tests executed and actual results:
+- Migration counts/issues or UI verification:
+- New decisions and rationale:
+- Unfinished items / risks / blockers:
+- Next unblocked checklist item:
+
+## Risk register initial
+- R1 Legacy server starts scheduler; avoid any execution until safely retired.
+- R2 Legacy cleanup can remove media; protect archive before import/publishing status changes.
+- R3 Archive contains live DB/WAL/SHM and .env; secret/data exposure and incomplete copy risk.
+- R4 Existing runtime/dependency versions and auth/migration safety are unverified.
+- R5 Local-only host cannot guarantee remote/mobile access or alerts when powered off.
+- R6 Google Calendar OAuth and actual integration require external permission/configuration; mocks do not prove live integration.
+- R7 Offline record edits require conflict handling and persistence; media upload offline is excluded.
+- R8 Media disk capacity and backups are critical; no unlimited storage promise.
+- R9 Reporting must not conflate planned/published or duplicate cumulative/snapshot metric values.
+- R10 User expects a complete functional UI: avoid fake counts and placeholder buttons, verify all core interactions.
+
+**Do not write real client credentials into this log.**
+
+## Phase 0 • 2026-12-26 IST
+Base f9ba95f on main (ahead one), origin configured. Branch codex/socialpulse-workspace. Original pack and untracked hardening assessment preserved. New SRS supersedes publishing roadmap. Windows Node 24.20, npm 11.19. npm install --ignore-scripts --no-audit --no-fund and npm test (loopback allowed) passed 1/1 including health, absent legacy routes, import guard and sentinel.
+node scripts/baseline.cjs copied posts.sqlite plus WAL/SHM under ignored backup-local/1798224951437. SHA256 before/copy/after matched. Replayed WAL on separate check copy and verified integrity of both check and vacuum snapshot. 2 clients, 3 posts, 1 account, 2 metric snapshots, uploads empty. Same disk only. Does not cover external paths. Keep originals and backup private.
+03 audit matches checkout including ad hoc DB initialization, scheduler dispatch/metrics/cleanup, db unlink, platform and review/inbox/queue routes, token storage and legacy tests. All disconnected from new server, npm and CI. No .env loading. No old startup or live tests. Only dist served. Use new owner credentials and separate workspace.sqlite. Follow 03 mapping v1 on synthetic copies first, transaction + stable IDs and issue report. Roll back by discarding only a failed staging destination after approval, retain original files and branch. No live switch.
+Plan IndexedDB record cache plus operation IDs and optimistic versions. Direct dependencies MIT except TypeScript and Playwright (Apache-2.0), verify lock before release.

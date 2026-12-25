@@ -1,54 +1,32 @@
 {
   "name": "socialpulse",
-  "version": "2.0.0",
-  "description": "SocialPulse — Self-hosted social media auto-poster and scheduling calendar for YouTube, X, LinkedIn, Threads, and Meta.",
-  "main": "src/server.js",
+  "version": "3.0.0",
+  "private": true,
+  "license": "MIT",
+  "author": "Sathyabalan",
+  "engines": {
+    "node": ">=24"
+  },
   "scripts": {
     "start": "node src/server.js",
-    "dev": "node --watch src/server.js",
-    "tunnel": "npx cloudflared tunnel --url http://localhost:3000",
-    "test": "node test/verify.js && node test/api.test.js && node --test test/adapters.test.js",
-    "test:live": "LIVE_TESTS=1 node test/live.test.js"
-  },
-  "repository": {
-    "type": "git",
-    "url": "git+https://github.com/Sathyabalan6/social-auto-post.git"
-  },
-  "keywords": [
-    "social-media",
-    "social-automation",
-    "scheduler",
-    "enterprise",
-    "youtube-api",
-    "linkedin-api",
-    "twitter-api",
-    "meta-graph"
-  ],
-  "author": "Sathyabalan",
-  "license": "MIT",
-  "type": "commonjs",
-  "bugs": {
-    "url": "https://github.com/Sathyabalan6/social-auto-post/issues"
-  },
-  "homepage": "https://github.com/Sathyabalan6/social-auto-post#readme",
-  "engines": {
-    "node": ">=20.0.0"
+    "test": "node --test checks/*.test.js",
+    "build": "tsc --noEmit && vite build web --outDir ../dist",
+    "setup": "node scripts/setup.js"
   },
   "dependencies": {
-    "@aws-sdk/client-s3": "^3.1155.0",
-    "@aws-sdk/s3-request-presigner": "^3.1155.0",
-    "dotenv": "^18.0.8",
-    "express": "^5.3.0",
-    "express-rate-limit": "^8.7.1",
-    "ffmpeg-static": "^5.3.0",
-    "ffprobe-static": "^3.1.0",
-    "googleapis": "^186.0.0",
-    "helmet": "^8.3.0",
-    "jsonwebtoken": "^9.0.3",
-    "multer": "^2.4.0",
-    "pg": "^8.23.1",
-    "pino": "^10.4.0",
-    "pino-pretty": "^13.2.0",
-    "zod": "^4.6.7"
+    "express": "^5.1.0",
+    "helmet": "^8.1.0",
+    "react": "^19.2.0",
+    "react-dom": "^19.2.0",
+    "zod": "^4.1.0",
+    "multer": "^2.1.1"
+  },
+  "devDependencies": {
+    "@types/react": "^19",
+    "@types/react-dom": "^19",
+    "typescript": "^5.9",
+    "vite": "^7.3.0",
+    "prettier": "^3",
+    "playwright": "^1.56"
   }
 }
