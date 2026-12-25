@@ -16,7 +16,7 @@ Refactor the existing SocialPulse application into Sathyabalan's personal/local-
 If existing repo instructions conflict, preserve their unrelated conventions, and ask the operator about genuine conflicts. The new SRS and scope guard override older SocialPulse product roadmaps. Never overwrite a pre-existing AGENTS.md without merging applicable instructions.
 
 ## Non-negotiable constraints
-- One authenticated operator manages multiple **client records**; no team or client accounts.
+- One local operator (password-free per operator request, loopback only) manages multiple **client records**; no team or client accounts.
 - No social publishing automation, public platform OAuth for publishing, scheduled dispatch, retry jobs, social posting API connections, or live publishing tests. External manual publication is recorded locally only.
 - No SEO module, advertising API integration, full accounting, invoices, actual Power BI integration, public SaaS, or two-way calendar sync.
 - Google Calendar read/write authorization for **one-way calendar events** is allowed; it is not social publishing. Optional future social analytics APIs are out of this release.

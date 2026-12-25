@@ -44,8 +44,8 @@ test("operator, profiles, scope, versions and workflows", async (t) => {
     { ...b, op: crypto.randomUUID(), data: { name: " " } },
     400,
   );
-  await call("logout", {});
-  await call("records", null, 401);
+  await call("logout", {}, 404);
+  await call("login", {}, 404);
   const { open, get } = require("../src/store"),
     other = open(root);
   assert.equal(get(other, w.id).data.position, 10);

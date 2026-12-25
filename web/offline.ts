@@ -1,10 +1,8 @@
-import { get, set, del } from "idb-keyval";
+import { get, set } from "idb-keyval";
 const encoder = new TextEncoder();
 function access() {
-  const { secret, expires, workspace } = JSON.parse(
-    sessionStorage.access || "{}",
-  );
-  if (!secret || Date.now() >= expires) throw Error("Please sign in");
+  const { secret, workspace } = JSON.parse(sessionStorage.access || "{}");
+  if (!secret) throw Error("Reconnect to the local workspace");
   return {
     workspace,
     key: crypto.subtle.importKey(
@@ -36,8 +34,4 @@ export async function write(data: unknown) {
     encoder.encode(JSON.stringify(data)),
   );
   await set(workspace, { iv, bytes });
-}
-export async function clear() {
-  await del(access().workspace);
-  sessionStorage.removeItem("access");
 }

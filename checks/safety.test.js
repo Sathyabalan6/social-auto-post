@@ -20,6 +20,18 @@ test("isolated startup and retirement", async (t) => {
   assert.deepEqual(await (await request(url + "/healthz")).json(), {
     ok: true,
   });
+  assert.equal((await request(url + "/api/access")).status, 403);
+  assert.equal(
+    (
+      await request(url + "/api/access", {
+        headers: {
+          Origin: "https://example.org",
+          "X-SocialPulse": "workspace",
+        },
+      })
+    ).status,
+    403,
+  );
   for (const route of [
     "/api/posts",
     "/api/review",

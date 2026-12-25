@@ -3,49 +3,22 @@ const { open, transaction, save, fail, home } = require("./store"),
 module.exports = function (app, root = home, calendar) {
   const db = open(root);
   app.locals.db = db;
-  let session,
-    expires,
-    attempts = [];
+  const session = crypto.randomUUID();
+  // Keep the original cache key for existing offline edits. Fresh workspaces need no password.
+  db.prepare("insert or ignore into owner values(1,?,?)").run(
+    crypto.randomUUID(),
+    crypto.randomBytes(64),
+  );
   app.use("/api", require("express").json({ limit: "1mb" }));
-  app.post("/api/login", (req, res) => {
-    attempts = attempts.filter((t) => Date.now() - t < 60000);
-    if (attempts.length >= 8) fail("Try again in a minute", 429);
-    attempts.push(Date.now());
-    const owner = db.prepare("select * from owner").get();
-    if (!owner) fail("Run npm run setup first");
-    if (
-      typeof req.body?.password !== "string" ||
-      !crypto.timingSafeEqual(
-        owner.hash,
-        crypto.scryptSync(req.body.password, owner.salt, 64),
-      )
-    )
-      fail("Incorrect password", 401);
-    attempts = [];
-    session = crypto.randomUUID();
-    expires = Date.now() + 43200000;
-    res
-      .cookie("pulse", session, {
-        httpOnly: true,
-        sameSite: "strict",
-        path: "/api",
-      })
-      .json({});
-  });
-  app.use("/api", (req, res, next) => {
-    if (
-      !session ||
-      Date.now() > expires ||
-      !req.headers.cookie?.split("; ").includes("pulse=" + session)
-    )
-      return res.sendStatus(401);
-    next();
-  });
-  require("./calendar")(app, db, calendar?.config, calendar?.request);
-  app.get("/api/access", (_, res) => {
+  app.get("/api/access", (req, res) => {
+    if (req.get("X-SocialPulse") !== "workspace") return res.sendStatus(403);
+    res.cookie("pulse", session, {
+      httpOnly: true,
+      sameSite: "strict",
+      path: "/api",
+    });
     const { salt, hash } = db.prepare("select * from owner").get();
     res.json({
-      expires,
       workspace: salt,
       secret: crypto
         .createHmac("sha256", hash)
@@ -53,10 +26,12 @@ module.exports = function (app, root = home, calendar) {
         .digest("base64"),
     });
   });
-  app.post("/api/logout", (_, res) => {
-    session = null;
-    res.clearCookie("pulse", { path: "/api" }).json({});
+  app.use("/api", (req, res, next) => {
+    if (!req.headers.cookie?.split("; ").includes("pulse=" + session))
+      return res.sendStatus(401);
+    next();
   });
+  require("./calendar")(app, db, calendar?.config, calendar?.request);
   app.get("/api/events", (req, res) =>
     res.json(require("./events").events(db, req.query.client || null)),
   );

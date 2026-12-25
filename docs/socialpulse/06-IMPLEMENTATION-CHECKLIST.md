@@ -19,7 +19,7 @@ Status: **in progress**. This is the master backlog and definition of done, not 
 
 ## Phase 1 — Application foundation and client records (FR-01, FR-02, FR-04)
 - [x] P1-01 Create React/TypeScript/Vite frontend and integration with retained Express backend; establish local build/run scripts.
-- [x] P1-02 Reuse or implement secure single-operator login/logout; no employee/client accounts.
+- [x] P1-02 Open directly for one local operator without password setup or sign-in, with loopback and same-origin protections; no employee/client accounts.
 - [x] P1-03 Add versioned SQLite schema, FK/index checks, explicit record IDs/version fields; no destructive live migration.
 - [x] P1-04 Implement dry-run migration mappings, idempotency, issue output and test migration twice on a copy.
 - [x] P1-05 Implement responsive premium UI shell, navigation, light/dark theme and keyboard/focus accessibility.

@@ -11,7 +11,6 @@
     "start": "node src/server.js",
     "test": "node --test checks/*.test.js",
     "build": "tsc --noEmit && vite build web --outDir ../dist",
-    "setup": "node scripts/setup.js",
     "lint": "prettier --check web scripts checks src/api.js src/store.js src/assets.js src/alerts.js src/server.js src/calendar.js src/calendar-outbox.js src/events.js src/report.js"
   },
   "dependencies": {

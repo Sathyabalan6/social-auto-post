@@ -87,16 +87,18 @@ async function api(path: string, body?: Data) {
           headers: { "Content-Type": "application/json" },
           body: JSON.stringify(body),
         }
-      : {},
+      : path === "access"
+        ? { headers: { "X-SocialPulse": "workspace" } }
+        : {},
   );
-  if (r.status === 401 && path !== "login") throw Error("Please sign in");
+  if (r.status === 401) throw Error("Reconnect to the local workspace");
   const json = await r.json();
   if (!r.ok) throw Error(json.error);
   return json;
 }
 function App() {
   const [rows, set] = state<Row[]>([]),
-    [auth, login] = state(false),
+    [ready, setReady] = state(false),
     [error, err] = state(""),
     [page, tab] = state("Client"),
     [scope, select] = state(""),
@@ -112,13 +114,13 @@ function App() {
   const dialog = useRef<HTMLDialogElement>(null);
   const [alerts, notify] = state<Data[]>([]);
   useEffect(() => {
-    if (!auth) return;
+    if (!ready) return;
     const timer = setInterval(
       () => api("alerts").then(notify).catch(report),
       30000,
     );
     return () => clearInterval(timer);
-  }, [auth]);
+  }, [ready]);
   const [summary, stats] = state<Data>({});
   const [events, setEvents] = state<Data[]>([]);
   const [removed, trash] = state<Data[]>([]);
@@ -130,9 +132,9 @@ function App() {
   const clients = rows.filter((r) => r.kind === "Client"),
     current = clients.find((r) => r.id === scope);
   function report(e: Error) {
-    if (e.message === "Please sign in") {
+    if (e.message === "Reconnect to the local workspace") {
       sessionStorage.removeItem("access");
-      login(false);
+      setReady(false);
       set([]);
       open(null);
     }
@@ -150,14 +152,15 @@ function App() {
           await api("records", op);
         } catch (e) {
           if (e instanceof TypeError) throw e;
-          if ((e as Error).message === "Please sign in") throw e;
+          if ((e as Error).message === "Reconnect to the local workspace")
+            throw e;
           const server = (await api("records")).find(
             (r: Row) => r.id === op.id,
           );
           compare({ op, server });
           queued(local.pending);
           set(local.rows);
-          login(true);
+          setReady(true);
           err((e as Error).message);
           return;
         }
@@ -175,7 +178,7 @@ function App() {
       trash(await api("removed"));
       usage(await api("usage"));
       setFiles(await api("files"));
-      login(true);
+      setReady(true);
       err("");
     } catch (e) {
       if (e instanceof TypeError) {
@@ -185,7 +188,7 @@ function App() {
           if (local.rows.length) {
             set(local.rows);
             queued(local.pending);
-            login(true);
+            setReady(true);
             err("");
             return;
           }
@@ -419,31 +422,19 @@ function App() {
       <b>∿</b> SocialPulse
     </h2>
   );
-  if (!auth)
+  if (!ready)
     return (
-      <form
-        className="login"
-        onSubmit={async (e) => {
-          e.preventDefault();
-          try {
-            await api("login", {
-              password: new FormData(e.currentTarget).get("password"),
-            });
-            await load();
-          } catch (e) {
-            report(e as Error);
-          }
-        }}
-      >
+      <main className="login">
         {brand}
-        <h1>Welcome back</h1>
-        <label>
-          Operator password
-          <input required type="password" name="password" />
-        </label>
-        {notice}
-        <button className="primary">Sign in</button>
-      </form>
+        {error ? (
+          <>
+            {notice}
+            <button onClick={load}>Retry</button>
+          </>
+        ) : (
+          <p>Opening workspace…</p>
+        )}
+      </main>
     );
   const d = edit?.data || {};
   function change(k: string, v: any) {
@@ -505,19 +496,6 @@ function App() {
             }}
           >
             {dark ? "Light" : "Dark"} mode
-          </button>
-          <button
-            onClick={async () => {
-              if (pending.length || !online)
-                return err(
-                  "Reconnect and resolve pending edits before sign out",
-                );
-              await api("logout", {});
-              await vault.clear();
-              location.reload();
-            }}
-          >
-            Sign out
           </button>
         </footer>
       </aside>

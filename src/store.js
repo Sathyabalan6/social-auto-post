@@ -368,12 +368,4 @@ function save(db, input) {
   );
   return get(db, key);
 }
-function setup(db, password) {
-  if (password.length < 12) fail("Use at least 12 characters");
-  const salt = crypto.randomUUID();
-  db.prepare("insert into owner values(1,?,?)").run(
-    salt,
-    crypto.scryptSync(password, salt, 64),
-  );
-}
-module.exports = { open, home, transaction, save, setup, get, fail };
+module.exports = { open, home, transaction, save, get, fail };

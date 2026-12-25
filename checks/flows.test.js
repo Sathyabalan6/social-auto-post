@@ -47,7 +47,7 @@ test(
   "calendar interactions, global search and spreadsheet previews",
   { timeout: 60000 },
   async (t) => {
-    const { base, password, save, db } = await require("./helper")(t);
+    const { base, save, db } = await require("./helper")(t);
     const client = (await save("Client", { name: "Acorn", color: "#aa4400" }))
       .id;
     const day = require("../src/events").ist().slice(0, 7);
@@ -88,8 +88,7 @@ test(
     await page.goto(base);
     const click = (name) =>
       page.getByRole("button", { name, exact: true }).first().click();
-    await page.getByLabel("Operator password").fill(password);
-    await click("Sign in");
+
     await click("Calendar");
     const plan = page.locator(".event").filter({ hasText: "Planned" });
     await plan.dragTo(page.locator(".days>div").nth(3));

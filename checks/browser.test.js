@@ -1,7 +1,7 @@
 const test = require("node:test"),
   assert = require("node:assert/strict");
 test("desktop and mobile client flow", { timeout: 90000 }, async (t) => {
-  const { base, password, db } = await require("./helper")(t);
+  const { base, db } = await require("./helper")(t);
   const browser = await require("playwright").chromium.launch({
     channel: "chrome",
     args: ["--disable-background-networking"],
@@ -13,8 +13,7 @@ test("desktop and mobile client flow", { timeout: 90000 }, async (t) => {
   await page.goto(base);
   const click = (name) =>
     page.getByRole("button", { name, exact: true }).first().click();
-  await page.getByLabel("Operator password").fill(password);
-  await click("Sign in");
+
   await click("+ New client");
   await page.getByLabel("Name", { exact: true }).fill("Studio");
   await click("Save");
@@ -103,6 +102,7 @@ test("desktop and mobile client flow", { timeout: 90000 }, async (t) => {
   await page.getByText("Review pending edit").waitFor();
   await click("Discard this local edit");
   await page.getByRole("heading", { name: "Server change" }).waitFor();
-  await click("Sign out");
-  await page.getByLabel("Operator password").waitFor();
+  await page.reload();
+  await page.getByRole("heading", { name: "Server change" }).waitFor();
+  assert.equal(await page.locator("input[type=password]").count(), 0);
 });

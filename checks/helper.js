@@ -2,7 +2,6 @@ const fs = require("node:fs"),
   os = require("node:os"),
   path = require("node:path"),
   assert = require("node:assert/strict");
-const { setup } = require("../src/store");
 module.exports = async function (
   t,
   root = fs.mkdtempSync(path.join(os.tmpdir(), "workspace-")),
@@ -10,8 +9,6 @@ module.exports = async function (
 ) {
   const app = require("../src/server").createApp(root, calendar),
     db = app.locals.db;
-  const password = crypto.randomUUID();
-  if (!db.prepare("select * from owner").get()) setup(db, password);
   const server = app.listen(0, "127.0.0.1");
   await require("node:events").once(server, "listening");
   const base = "http://127.0.0.1:" + server.address().port;
@@ -23,7 +20,11 @@ module.exports = async function (
   async function call(url, body, status = 200) {
     const r = await fetch(base + "/api/" + url, {
       method: body ? "POST" : "GET",
-      headers: { cookie, "Content-Type": "application/json" },
+      headers: {
+        cookie,
+        "X-SocialPulse": "workspace",
+        "Content-Type": "application/json",
+      },
       body: body ? JSON.stringify(body) : undefined,
     });
     if (r.headers.get("set-cookie"))
@@ -33,7 +34,7 @@ module.exports = async function (
     if (status === 200) return JSON.parse(str);
   }
   await call("records", null, 401);
-  await call("login", { password });
+  await call("access");
   const save = (kind, data, client) =>
     call("records", {
       id: crypto.randomUUID(),
@@ -43,5 +44,5 @@ module.exports = async function (
       data,
       client,
     });
-  return { app, db, root, base, password, call, save, cookie };
+  return { app, db, root, base, call, save, cookie };
 };
