@@ -48,7 +48,7 @@ Update proposed decisions when confirmed. Record dates, rationale, consequences;
 | 3 Timeline/calendar/tasks | In progress | See evidence below |
 | 4 Notes/reminders/sync | In progress | See evidence below |
 | 5 Targets/campaign/billing | In progress | See evidence below |
-| 6 Reports/productivity | Not started | — |
+| 6 Reports/productivity | In progress | See evidence below |
 | 7 PWA/release | Not started | — |
 
 ## Log template (append after each work session)
@@ -97,3 +97,6 @@ npm run build and npm test 7/7. Synthetic linked reminder catch-up, read persist
 
 ## Phase 5
 npm run build and npm test 8/8. Verified 10000 minus 4000, complete payment, overpayment rejection, INR budget separate from outstanding, two publication records for one delivery, month boundary, absent versus zero target, due and renewal alerts. Campaign activity links pending. Display assumes two decimal currency units.
+
+## Phase 6
+npm run build passed. npm test 9/9 including atomic dry run, duplicate rollback, missing vs zero, date filtering, 36 synthetic snapshots in a Chrome A4 PDF reopened by pdf-lib (>1 page), billing hidden by default. Dashboard and print share the same DOM and query. PDF uses browser print dialog. Visual clipping review, actual spreadsheet fixtures, widget customization, global keyboard and bulk JSON tests pending. PapaParse, read-excel-file, pdf-lib and idb-keyval MIT, verify via lock.

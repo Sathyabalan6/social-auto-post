@@ -80,14 +80,14 @@ Status: **in progress**. This is the master backlog and definition of done, not 
 **Gate:** client profile reflects real deliverables, due items, budget and payment status without full accounting.
 
 ## Phase 6 — Performance, dashboard, reporting & productivity (FR-12, FR-13, FR-14)
-- [ ] P6-01 Manual social metrics entry with snapshot date/platform/source; nullable values preserve N/A.
+- [x] P6-01 Manual social metrics entry with snapshot date/platform/source; nullable values preserve N/A.
 - [ ] P6-02 CSV/Excel performance import preview, map client/content/platform, flag duplicate/unmatched and commit safely.
-- [ ] P6-03 Common filtered report query service with explicit delivery counting and metric definitions.
-- [ ] P6-04 Dashboard: active clients, monthly posters/reels, target vs actual, client comparison, planned vs published.
-- [ ] P6-05 Dashboard: pending approvals/overdue, views/reach/engagement, campaigns/budgets, outstanding/renewals.
-- [ ] P6-06 Monthly/quarterly trends and recent actual creative previews.
+- [x] P6-03 Common filtered report query service with explicit delivery counting and metric definitions.
+- [x] P6-04 Dashboard: active clients, monthly posters/reels, target vs actual, client comparison, planned vs published.
+- [x] P6-05 Dashboard: pending approvals/overdue, views/reach/engagement, campaigns/budgets, outstanding/renewals.
+- [x] P6-06 Monthly/quarterly trends and recent actual creative previews.
 - [ ] P6-07 Client/date/type filters, dashboard widget visibility and arrangement persistence; client Analytics tab.
-- [ ] P6-08 CEO report view and PDF with report period, charts, preview, optional sensitive billing; same filters and totals.
+- [x] P6-08 CEO report view and PDF with report period, charts, preview, optional sensitive billing; same filters and totals.
 - [ ] P6-09 Test PDF opens, correct data and multi-page layout with no clipping.
 - [ ] P6-10 Global search across client/content/note/campaign/media metadata with source links.
 - [ ] P6-11 Quick add anywhere, Ctrl+K command palette and keyboard shortcuts; no inactive controls.

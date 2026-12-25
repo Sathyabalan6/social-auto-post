@@ -19,7 +19,19 @@ const lead = z.int().min(0).max(525600).optional();
 const money = z.int().min(0).max(1000000000000),
   currency = z.string().regex(/^[A-Z]{3}$/),
   period = { start: z.iso.date(), end: z.iso.date() };
+const metric = z.int().nonnegative().nullable().optional();
 const schemas = {
+  Metric: z.strictObject({
+    ...common,
+    content: id,
+    platform: name,
+    day: z.iso.date(),
+    provenance: name,
+    views: metric,
+    reach: metric,
+    likes: metric,
+    shares: metric,
+  }),
   Contract: z.strictObject({
     ...common,
     ...period,
@@ -271,6 +283,16 @@ function save(db, input) {
     if (content?.kind !== "Content" || content.client !== client)
       fail("Invalid creative");
   }
+  if (
+    kind === "Metric" &&
+    !data.archived &&
+    db
+      .prepare(
+        "select 1 from records where kind='Metric' and id!=? and json_extract(data,'$.content')=? and lower(json_extract(data,'$.platform'))=lower(?) and json_extract(data,'$.day')=? and coalesce(json_extract(data,'$.archived'),0)=0",
+      )
+      .get(key, data.content, data.platform, data.day)
+  )
+    fail("Duplicate performance snapshot");
   if (data.start > data.end) fail("End precedes start");
   if (
     kind === "Target" &&

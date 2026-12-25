@@ -51,6 +51,11 @@ function report(records, from, to, type = "") {
       return s;
     }, {});
   return {
+    metrics: list("Metric").filter(
+      (m) => within(m.data.day) && content.some((c) => c.id === m.data.content),
+    ),
+    clients: list("Client"),
+    renewals: list("Contract").filter((r) => within(r.data.renewal)),
     targets,
     bills,
     delivered,

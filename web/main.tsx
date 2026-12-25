@@ -1,6 +1,7 @@
 import React, { useState as state, useEffect, useRef } from "react";
 import { createRoot } from "react-dom/client";
 import "./style.css";
+import { Reports, Importer } from "./Reports";
 import { Agenda, today } from "./Agenda";
 type Data = Record<string, any>;
 type Row = {
@@ -27,11 +28,14 @@ const tabs = [
   "Target",
   "Billing",
   "Payment",
+  "Metric",
   "Analytics",
+  "Import",
   "Workflow",
 ];
 const forms: Record<string, string> = {
   Note: "name type day body pinned",
+  Metric: "name content platform day provenance views reach likes shares",
   Contract: "name services start end renewal description lead",
   Target: "name type month quantity lead",
   Campaign:
@@ -368,11 +372,44 @@ function App() {
           </select>
           <input
             id="search"
-            placeholder="Search this view   Ctrl K"
+            placeholder="Search all · Ctrl K"
             value={q}
             onChange={(e) => search(e.target.value)}
           />
+          <select
+            aria-label="Quick add"
+            value=""
+            onChange={(e) => add(e.target.value)}
+          >
+            <option value="">Quick add</option>
+            {Object.keys(forms).map((k) => (
+              <option key={k}>{k}</option>
+            ))}
+          </select>
         </header>
+        {q && (
+          <article>
+            <small>Across all clients</small>
+            {rows
+              .filter(
+                (r) =>
+                  JSON.stringify({ ...r.data, logo: undefined })
+                    .toLowerCase()
+                    .includes(q.toLowerCase()) ||
+                  files.some(
+                    (f) =>
+                      f.record === r.id &&
+                      f.name.toLowerCase().includes(q.toLowerCase()),
+                  ),
+              )
+              .slice(0, 25)
+              .map((r) => (
+                <button key={r.id} onClick={() => open(r)}>
+                  {r.kind} · {r.data.name}
+                </button>
+              ))}
+          </article>
+        )}
         {!edit && notice}
         <button onClick={() => go("Reminder")}>
           {
@@ -420,7 +457,11 @@ function App() {
             </button>
           )}
         </section>
-        {["Timeline", "Calendar"].includes(page) ? (
+        {page === "Analytics" ? (
+          <Reports {...{ api, rows, scope, files, events, load }} />
+        ) : page === "Import" ? (
+          <Importer {...{ api, rows, scope, files, events, load }} />
+        ) : ["Timeline", "Calendar"].includes(page) ? (
           <Agenda
             timeline={page === "Timeline"}
             events={events.filter(
@@ -783,6 +824,10 @@ function App() {
                           : ["planned", "actual", "completed"].includes(k)
                             ? "datetime-local"
                             : [
+                                  "views",
+                                  "likes",
+                                  "reach",
+                                  "shares",
                                   "amount",
                                   "budget",
                                   "quantity",

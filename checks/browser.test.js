@@ -1,7 +1,7 @@
 const test = require("node:test"),
   assert = require("node:assert/strict");
 test("desktop and mobile client flow", { timeout: 40000 }, async (t) => {
-  const { base, password } = await require("./helper")(t);
+  const { base, password, db } = await require("./helper")(t);
   const browser = await require("playwright").chromium.launch({
     channel: "chrome",
     args: ["--disable-background-networking"],
@@ -29,6 +29,50 @@ test("desktop and mobile client flow", { timeout: 40000 }, async (t) => {
       ),
     );
   }
+  await page.setViewportSize({ width: 1200, height: 800 });
+  const client = db
+    .prepare("select id from records where kind='Client'")
+    .get().id;
+  const save = (kind, data, client) =>
+    require("../src/store").save(db, {
+      kind,
+      data,
+      client,
+      id: crypto.randomUUID(),
+      op: crypto.randomUUID(),
+      version: 0,
+    });
+  const content = (
+    await save(
+      "Content",
+      { name: "Sample", workflow: "Draft", type: "Poster" },
+      client,
+    )
+  ).id;
+  for (let i = 0; i < 36; i++)
+    await save(
+      "Metric",
+      {
+        name: "Sample",
+        platform: "Platform " + i,
+        content,
+        day: require("../src/events").ist().slice(0, 10),
+        views: 0,
+        provenance: "Fixture",
+      },
+      client,
+    );
+  await click("Analytics");
+  await page.locator(".report").waitFor();
+  assert.ok(
+    !(await page.locator(".report").innerText()).includes(
+      "Current outstanding",
+    ),
+  );
+  const pdf = await page.pdf({ format: "A4" });
+  assert.ok(
+    (await require("pdf-lib").PDFDocument.load(pdf)).getPageCount() > 1,
+  );
   await click("Sign out");
   await page.getByLabel("Operator password").waitFor();
 });

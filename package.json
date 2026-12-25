@@ -14,19 +14,24 @@
     "setup": "node scripts/setup.js"
   },
   "dependencies": {
+    "@types/papaparse": "^5.5.3",
     "express": "^5.1.0",
     "helmet": "^8.1.0",
+    "idb-keyval": "^6.3.0",
+    "multer": "^2.1.1",
+    "papaparse": "^5.7.2",
+    "pdf-lib": "^1.17.1",
     "react": "^19.2.0",
     "react-dom": "^19.2.0",
-    "zod": "^4.1.0",
-    "multer": "^2.1.1"
+    "read-excel-file": "^5.8.8",
+    "zod": "^4.1.0"
   },
   "devDependencies": {
     "@types/react": "^19",
     "@types/react-dom": "^19",
-    "typescript": "^5.9",
-    "vite": "^7.3.0",
+    "playwright": "^1.56",
     "prettier": "^3",
-    "playwright": "^1.56"
+    "typescript": "^5.9",
+    "vite": "^7.3.0"
   }
 }

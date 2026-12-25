@@ -225,3 +225,51 @@ a {
     display: block;
   }
 }
+.report h2 {
+  margin-top: 22px;
+}
+.report p {
+  overflow-wrap: anywhere;
+}
+@media print {
+  @page {
+    size: A4;
+    margin: 14mm;
+  }
+  body,
+  .shell,
+  main,
+  .report,
+  article {
+    display: block !important;
+    background: white !important;
+    color: #151522 !important;
+    --dim: #454552;
+  }
+  .shell aside,
+  main > *:not(.report) {
+    display: none !important;
+  }
+  main {
+    padding: 0;
+  }
+  article,
+  p,
+  h2 {
+    break-inside: avoid;
+  }
+  h2 {
+    break-after: avoid;
+  }
+  .report .grid {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+  }
+  .report article {
+    padding: 10px;
+  }
+  .report img {
+    max-height: 230px;
+    object-fit: contain;
+  }
+}
