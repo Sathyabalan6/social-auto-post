@@ -1,4 +1,10 @@
-import { ChecklistEditor, TaskList, withItems, type Item } from "./Tasks";
+import {
+  emptyChecklist,
+  ChecklistEditor,
+  TaskList,
+  withItems,
+  type Item,
+} from "./Tasks";
 import { readLogo } from "./ClientTools";
 import { Fragment } from "react";
 import { ProfileFields } from "./SocialProfiles";
@@ -312,15 +318,24 @@ function App() {
   const billingPage = page === "Billing" || page === "Payment";
   function add(kind = page, data: Data = {}) {
     err("");
-    if (!clients.length && !["Client", "Workflow"].includes(kind))
+    if (
+      kind === "Task" &&
+      !clients.some((c) => !c.data.archived) &&
+      !scope &&
+      !data.checklist
+    )
+      data = { ...data, checklist: emptyChecklist() };
+    if (!clients.length && !["Client", "Workflow", "Task"].includes(kind))
       return err("Create a client first");
     open({
       id: crypto.randomUUID(),
       kind,
       version: 0,
-      client: ["Workflow", "Client"].includes(kind)
-        ? null
-        : scope || clients.find((r) => !r.data.archived)?.id || null,
+      client:
+        ["Workflow", "Client"].includes(kind) ||
+        (kind === "Task" && data.checklist)
+          ? null
+          : scope || clients.find((r) => !r.data.archived)?.id || null,
       data: { color: undefined, ...data },
     });
   }
@@ -343,10 +358,13 @@ function App() {
         queued(local.pending);
         set(local.rows);
         connected(false);
+        if (r.kind === "Task" && !r.client && scope && !r.version)
+          go("Task", "");
         open(null);
         return;
       }
       open(null);
+      if (r.kind === "Task" && !r.client && scope && !r.version) go("Task", "");
       await load();
     } catch (e) {
       report(e as Error);
@@ -405,6 +423,10 @@ function App() {
     if (r.kind === "Task") {
       const d = r.data;
       if (!d.name?.trim()) return err("Enter a task name.");
+      if (!r.client && !d.checklist)
+        return err(
+          "Choose a client for a regular task or select Checklist for personal items.",
+        );
       if (d.name.trim().length > 180)
         return err("Shorten the task name to 180 characters.");
       if (
@@ -1002,6 +1024,13 @@ function App() {
         {!billingPage && !(page === "Client" && current) && (
           <section>
             <h1>{page === "Client" ? "Clients" : title(page)}</h1>
+            {page === "Task" && (
+              <button
+                onClick={() => add("Task", { checklist: emptyChecklist() })}
+              >
+                + Personal checklist
+              </button>
+            )}
             {forms[page] && (
               <button className="primary" onClick={() => add()}>
                 + New {page.toLowerCase()}
@@ -1215,6 +1244,13 @@ function App() {
                       })()}
                       <button onClick={() => view(r)}>View details</button>
                     </>
+                  )}
+                  {page === "Task" && (
+                    <small>
+                      {r.client
+                        ? clients.find((c) => c.id === r.client)?.data.name
+                        : "Personal"}
+                    </small>
                   )}
                   {page === "Task" && r.data.checklist && (
                     <TaskList
@@ -1547,16 +1583,29 @@ function App() {
                   edit.kind === "Client" ? "clientFields" : "plainFields"
                 }
               >
-                {!linkOnly && edit.client && (
+                {!linkOnly && (edit.client || edit.kind === "Task") && (
                   <label>
-                    Client
+                    {edit.kind === "Task" && d.checklist
+                      ? "Client (optional)"
+                      : "Client"}
                     <select
                       disabled={!!edit.version}
-                      value={edit.client}
+                      value={edit.client || ""}
                       onChange={(e) =>
-                        open({ ...edit, client: e.target.value })
+                        open({ ...edit, client: e.target.value || null })
                       }
                     >
+                      {edit.kind === "Task" &&
+                        !d.source &&
+                        !d.campaign &&
+                        !d.content &&
+                        (d.checklist || !edit.client) && (
+                          <option value="">
+                            {d.checklist
+                              ? "Personal · No client"
+                              : "Choose a client"}
+                          </option>
+                        )}
                       {clients.map((c) => (
                         <option key={c.id} value={c.id}>
                           {c.data.name}
@@ -1570,6 +1619,7 @@ function App() {
                     k === "checklist" ? (
                       <ChecklistEditor
                         key={k}
+                        fixed={!!edit.version && !edit.client}
                         items={d.checklist}
                         change={(items) => {
                           err("");

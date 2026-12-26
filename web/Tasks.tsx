@@ -4,6 +4,7 @@ import { today } from "./Agenda";
 
 export type Item = { text: string; done: boolean };
 const blank = () => ({ text: "", done: false });
+export const emptyChecklist = () => Array.from({ length: 5 }, blank);
 export function withItems(row: Row, items: Item[]) {
   const checklist = items
     .filter((i) => i.text.trim())
@@ -17,8 +18,10 @@ export function withItems(row: Row, items: Item[]) {
 
 export function ChecklistEditor({
   items,
+  fixed,
   change,
 }: {
+  fixed: boolean;
   items?: Item[];
   change: (items?: Item[]) => void;
 }) {
@@ -32,6 +35,7 @@ export function ChecklistEditor({
       <div className="taskSwitch">
         <button
           type="button"
+          disabled={fixed}
           aria-pressed={!items}
           onClick={() => {
             if (
@@ -49,7 +53,7 @@ export function ChecklistEditor({
           type="button"
           aria-pressed={!!items}
           onClick={() => {
-            if (!items) change(Array.from({ length: 5 }, blank));
+            if (!items) change(emptyChecklist());
           }}
         >
           Checklist

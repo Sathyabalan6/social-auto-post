@@ -49,7 +49,9 @@ export function Detail({ row, rows, files, close, edit, move, link }: Details) {
     >
       <section>
         <small>
-          {client?.data.name} · {d.type || row.kind}
+          {client?.data.name ||
+            (!row.client && row.kind === "Task" ? "Personal" : "")}{" "}
+          · {d.type || row.kind}
         </small>
         <button onClick={close}>Close</button>
       </section>

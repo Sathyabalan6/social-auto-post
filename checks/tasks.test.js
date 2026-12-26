@@ -55,3 +55,45 @@ test(
     assert.ok(!(await task()).completed);
   },
 );
+
+test("personal checklists work without clients and stay out of client views", async (t) => {
+  const { base, save, call } = await require("./helper")(t);
+  const browser = await require("playwright").chromium.launch({
+    channel: "chrome",
+  });
+  t.after(() => browser.close());
+  const page = await browser.newPage();
+  const click = (name) =>
+    page.getByRole("button", { name, exact: true }).first().click();
+  const form = page.locator("dialog[open]");
+  await page.goto(base + "/#/Task");
+  await click("+ Personal checklist");
+  assert.equal(await form.getByLabel("Client (optional)").inputValue(), "");
+  await form.getByLabel("Name", { exact: true }).fill("Weekend");
+  await form.getByLabel("Item 1", { exact: true }).fill("Charge battery");
+  await form.getByLabel("Planned", { exact: true }).fill("2030-08-11T09:00");
+  await click("Save");
+  await page.getByLabel("Charge battery").check();
+  await page.getByText("Checklist · 1 of 1 done").waitFor();
+  await page.reload();
+  await page.getByText("Checklist · 1 of 1 done").waitFor();
+  const row = (await call("records")).find((r) => r.data.name === "Weekend");
+  assert.equal(row.client, null);
+  assert.ok((await call("events")).some((e) => e.source === row.id));
+  const c = await save("Client", { name: "Studio" });
+  assert.ok(
+    !(await call("records?client=" + c.id)).some((r) => r.id === row.id),
+  );
+  await page.goto(base + "/#" + c.id + "/Task");
+  await page.reload();
+  await click("+ Personal checklist");
+  assert.equal(await form.getByLabel("Client (optional)").inputValue(), "");
+  await form.getByLabel("Name", { exact: true }).fill("Travel");
+  await form.getByLabel("Item 1", { exact: true }).fill("Pack");
+  await click("Save");
+  await page.getByLabel("Pack", { exact: true }).waitFor();
+  assert.equal(
+    (await call("records")).find((r) => r.data.name === "Travel").client,
+    null,
+  );
+});

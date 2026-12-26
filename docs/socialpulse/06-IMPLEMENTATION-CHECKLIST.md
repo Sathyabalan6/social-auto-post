@@ -146,3 +146,4 @@ Status: **in progress**. This is the master backlog and definition of done, not 
 - [x] Default missing task type, explain invalid fields and omit Content and Campaign selectors without dropping saved links.
 - [x] Start a checklist with five rows, allow additional items and show saved progress on task cards. Complete on the final tick and reopen on uncheck.
 - [x] Verify task creation, validation, reload, completion and reopening in an isolated mobile browser. Check calendar events and existing linked tasks.
+- [x] Allow personal checklists without a client. Verify creation, persistence, global events and client isolation in a temporary workspace.

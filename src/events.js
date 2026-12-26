@@ -4,7 +4,7 @@ function events(db, scope) {
   const list = [],
     records = db
       .prepare(
-        "select * from records where client is not null and (? is null or client=?)",
+        "select * from records where (client is not null or kind='Task') and (? is null or client=?)",
       )
       .all(scope, scope)
       .map((r) => ({ ...r, data: JSON.parse(r.data) }));

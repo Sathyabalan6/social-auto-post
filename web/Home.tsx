@@ -22,7 +22,12 @@ export function Home({
     month = now.slice(0, 7);
   const clients = rows.filter((c) => c.kind === "Client" && !c.data.archived);
   const active = new Set(clients.map((c) => c.id));
-  const due = events.filter((e) => active.has(e.client) && e.notify && !e.done);
+  const due = events.filter(
+    (e) =>
+      (active.has(e.client) || (!e.client && e.kind === "Task")) &&
+      e.notify &&
+      !e.done,
+  );
   const deliveries = (summary.delivered || []).filter((r: Data) =>
     r.delivered.startsWith(month),
   );
@@ -54,7 +59,8 @@ export function Home({
                 <span>
                   {e.title}
                   <small>
-                    {owned(e.client)} · {e.label} · {e.time.replace("T", " ")}
+                    {e.client ? owned(e.client) : "Personal"} · {e.label} ·{" "}
+                    {e.time.replace("T", " ")}
                   </small>
                 </span>
               </button>

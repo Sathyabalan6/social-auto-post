@@ -331,7 +331,8 @@ function save(db, input) {
   if (kind === "Workflow" && old && old.data.category !== data.category)
     fail("Category is permanent");
   if (
-    ["Workflow", "Client"].includes(kind)
+    ["Workflow", "Client"].includes(kind) ||
+    (kind === "Task" && data.checklist && client === null)
       ? client
       : get(db, client)?.kind !== "Client"
   )

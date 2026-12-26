@@ -74,7 +74,7 @@ export function Agenda({
         )}
         <small>
           {[
-            c?.data.name,
+            c?.data.name || (!e.client && e.kind === "Task" ? "Personal" : ""),
             timeline
               ? e.time.replace("T", " ")
               : e.time.slice(11) || (e.label === "Festival" ? "All day" : ""),
