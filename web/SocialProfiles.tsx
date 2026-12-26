@@ -144,20 +144,74 @@ export function ProfileList({
 }) {
   return (
     <section className="profileList">
-      <h3>Social profiles</h3>
-      {profiles(text).map(({ platform, value }, i) => (
-        <p key={i}>
-          <small>{platform}</small>
-          <br />
-          {/^https?:\/\/\S+$/i.test(value) ? (
-            <a href={value} target="_blank" rel="noreferrer">
-              {value}
-            </a>
-          ) : (
-            value
-          )}
-        </p>
-      ))}
+      <h2>Social profiles</h2>
+      {!text.trim() && <p>No profiles added yet.</p>}
+      {profiles(text).map(({ platform, value }, i) => {
+        const raw = /^https?:\/\//i.test(value)
+          ? value
+          : networks[platform]?.some(
+                (domain) =>
+                  value.startsWith(domain + "/") ||
+                  value.startsWith("www." + domain + "/"),
+              )
+            ? "https://" + value
+            : "";
+        let href = "",
+          display = value;
+        try {
+          const url = new URL(raw);
+          href = raw;
+          const parts = url.pathname.split("/").filter(Boolean);
+          const id =
+            parts[0] === "people" ||
+            parts[0] === "company" ||
+            parts[0] === "channel"
+              ? parts[1]
+              : parts[0];
+          display =
+            id &&
+            id !== "profile.php" &&
+            networks[platform]?.some(
+              (domain) =>
+                url.hostname === domain || url.hostname.endsWith("." + domain),
+            )
+              ? ["people", "company", "channel"].includes(parts[0])
+                ? decodeURIComponent(id).replaceAll("-", " ")
+                : decodeURIComponent(id).replace(/^@?/, "@")
+              : url.hostname;
+        } catch {}
+        return (
+          <div className="socialItem" key={i}>
+            <span
+              aria-hidden="true"
+              className="platformMark"
+              data-network={platform}
+            >
+              {(
+                {
+                  Instagram: "◎",
+                  Facebook: "f",
+                  YouTube: "▶",
+                  LinkedIn: "in",
+                  Threads: "@",
+                  WhatsApp: "☎",
+                  Telegram: "➤",
+                } as Record<string, string>
+              )[platform] || platform.slice(0, 1)}
+            </span>
+            <div>
+              <small>{platform}</small>
+              {href ? (
+                <a href={href} title={value} target="_blank" rel="noreferrer">
+                  {display} ↗
+                </a>
+              ) : (
+                <span>{value}</span>
+              )}
+            </div>
+          </div>
+        );
+      })}
       <button
         onClick={() => {
           edit();

@@ -1,3 +1,4 @@
+import { readLogo } from "./ClientTools";
 import { Fragment } from "react";
 import { ProfileFields } from "./SocialProfiles";
 import React, { useState as state, useEffect, useRef } from "react";
@@ -108,6 +109,10 @@ async function api(path: string, body?: Data) {
         : {},
   );
   if (r.status === 401) throw Error("Reconnect to the local workspace");
+  if (r.status === 413)
+    throw Error(
+      "The server rejected the upload size. Refresh SocialPulse and check that each logo is 2 MB or smaller.",
+    );
   const json = await r.json();
   if (!r.ok) throw Error(json.error);
   return json;
@@ -1512,208 +1517,216 @@ function App() {
                             <small>PNG, JPEG or WebP · Up to 2 MB each</small>
                           </h3>
                         )}
-                        <label data-field={k}>
-                          {label(k)}
-                          {k === "color" && (
-                            <output>{d.color || "#4058da"}</output>
-                          )}
-                          {k === "pinned" ? (
-                            <input
-                              type="checkbox"
-                              checked={!!d[k]}
-                              onChange={(e) => change(k, e.target.checked)}
-                            />
-                          ) : choices[k] ? (
-                            <select
-                              required={!["Task", "Note"].includes(edit.kind)}
-                              value={d[k] || ""}
-                              onChange={(e) =>
-                                change(k, e.target.value || undefined)
-                              }
-                            >
-                              <option value="">Choose…</option>
-                              {rows
-                                .filter(
-                                  (r) =>
-                                    r.kind === choices[k] &&
-                                    (!r.client || r.client === edit.client) &&
-                                    (!r.data.archived || r.id === d[k]),
-                                )
-                                .sort(
-                                  (a, b) => a.data.position - b.data.position,
-                                )
-                                .map((r) => (
-                                  <option key={r.id} value={r.id}>
-                                    {r.data.name}
-                                  </option>
-                                ))}
-                            </select>
-                          ) : k === "logo" || k === "landscapeLogo" ? (
-                            <>
-                              <span className="logoBox">
-                                {d[k] ? (
-                                  <img
-                                    className="brandPreview"
-                                    src={d[k]}
-                                    alt=""
-                                  />
-                                ) : (
-                                  <svg
-                                    width="34"
-                                    height="34"
-                                    viewBox="0 0 24 24"
-                                    fill="none"
-                                    stroke="currentColor"
-                                    strokeWidth="1.5"
-                                    aria-hidden="true"
-                                  >
-                                    <rect
-                                      x="3"
-                                      y="3"
-                                      width="18"
-                                      height="18"
-                                      rx="3"
-                                    />
-                                    <circle cx="9" cy="9" r="2" />
-                                    <path d="m3 18 5-5 4 4 5-6 4 5" />
-                                  </svg>
-                                )}
-                                <span>
-                                  {d[k] ? "Replace logo" : "Choose logo"}
-                                </span>
-                              </span>
+                        <div className="fieldSlot" data-field={k}>
+                          <label>
+                            {label(k)}
+                            {k === "color" && (
+                              <output>{d.color || "#4058da"}</output>
+                            )}
+                            {k === "pinned" ? (
                               <input
-                                type="file"
-                                aria-label={label(k)}
-                                disabled={busy}
-                                accept="image/jpeg,image/png,image/webp"
-                                onChange={(e) => {
-                                  const f = e.target.files?.[0];
-                                  if (!f) return;
-
-                                  e.target.value = "";
-                                  if (
-                                    f.size > 2 * 1024 * 1024 ||
-                                    ![
-                                      "image/png",
-                                      "image/jpeg",
-                                      "image/webp",
-                                    ].includes(f.type)
-                                  )
-                                    return err(
-                                      "Choose a PNG, JPEG or WebP logo up to 2 MB.",
-                                    );
-                                  err("");
-                                  saving(true);
-                                  const reader = new FileReader();
-                                  reader.onload = () =>
-                                    open((current) =>
-                                      current && current.id === edit.id
-                                        ? {
-                                            ...current,
-                                            data: {
-                                              ...current.data,
-                                              [k]: reader.result,
-                                            },
-                                          }
-                                        : current,
-                                    );
-                                  reader.onerror = () =>
-                                    err(
-                                      "Could not read this logo. Choose another file.",
-                                    );
-                                  reader.onloadend = () => saving(false);
-                                  reader.readAsDataURL(f);
-                                }}
+                                type="checkbox"
+                                checked={!!d[k]}
+                                onChange={(e) => change(k, e.target.checked)}
                               />
-                            </>
-                          ) : options[k] ? (
-                            <select
-                              required
-                              disabled={k === "category" && !!edit.version}
-                              value={d[k] || ""}
-                              onChange={(e) => change(k, e.target.value)}
-                            >
-                              <option value="">Choose…</option>
-                              {options[k].map((o) => (
-                                <option key={o}>{o}</option>
-                              ))}
-                            </select>
-                          ) : [
-                              "description",
-                              "guidelines",
-                              "caption",
-                              "feedback",
-                              "body",
-                            ].includes(k) ? (
-                            <textarea
-                              value={d[k] || ""}
-                              onChange={(e) => change(k, e.target.value)}
-                            />
-                          ) : (
-                            <input
-                              required={["name", "position"].includes(k)}
-                              type={
-                                k === "month"
-                                  ? "month"
-                                  : [
-                                        "day",
-                                        "start",
-                                        "end",
-                                        "renewal",
-                                        "due",
-                                      ].includes(k)
-                                    ? "date"
-                                    : k === "actual" && d.actual?.length === 10
+                            ) : choices[k] ? (
+                              <select
+                                required={!["Task", "Note"].includes(edit.kind)}
+                                value={d[k] || ""}
+                                onChange={(e) =>
+                                  change(k, e.target.value || undefined)
+                                }
+                              >
+                                <option value="">Choose…</option>
+                                {rows
+                                  .filter(
+                                    (r) =>
+                                      r.kind === choices[k] &&
+                                      (!r.client || r.client === edit.client) &&
+                                      (!r.data.archived || r.id === d[k]),
+                                  )
+                                  .sort(
+                                    (a, b) => a.data.position - b.data.position,
+                                  )
+                                  .map((r) => (
+                                    <option key={r.id} value={r.id}>
+                                      {r.data.name}
+                                    </option>
+                                  ))}
+                              </select>
+                            ) : k === "logo" || k === "landscapeLogo" ? (
+                              <>
+                                <span className="logoBox">
+                                  {d[k] ? (
+                                    <img
+                                      className="brandPreview"
+                                      src={d[k]}
+                                      alt=""
+                                    />
+                                  ) : (
+                                    <svg
+                                      width="34"
+                                      height="34"
+                                      viewBox="0 0 24 24"
+                                      fill="none"
+                                      stroke="currentColor"
+                                      strokeWidth="1.5"
+                                      aria-hidden="true"
+                                    >
+                                      <rect
+                                        x="3"
+                                        y="3"
+                                        width="18"
+                                        height="18"
+                                        rx="3"
+                                      />
+                                      <circle cx="9" cy="9" r="2" />
+                                      <path d="m3 18 5-5 4 4 5-6 4 5" />
+                                    </svg>
+                                  )}
+                                  <span>
+                                    {d[k] ? "Replace logo" : "Choose logo"}
+                                  </span>
+                                </span>
+                                <input
+                                  type="file"
+                                  aria-label={label(k)}
+                                  disabled={busy}
+                                  accept=".png,.jpg,.jpeg,.jfif,.webp,image/jpeg,image/png,image/webp"
+                                  onChange={async (e) => {
+                                    const file = e.target.files?.[0];
+                                    if (!file) return;
+                                    e.target.value = "";
+                                    err("");
+                                    saving(true);
+                                    try {
+                                      const src = await readLogo(file);
+                                      open((current) =>
+                                        current && current.id === edit.id
+                                          ? {
+                                              ...current,
+                                              data: {
+                                                ...current.data,
+                                                [k]: src,
+                                              },
+                                            }
+                                          : current,
+                                      );
+                                    } catch (error) {
+                                      err(
+                                        label(k) +
+                                          " · " +
+                                          (error as Error).message,
+                                      );
+                                    } finally {
+                                      saving(false);
+                                    }
+                                  }}
+                                />
+                              </>
+                            ) : options[k] ? (
+                              <select
+                                required
+                                disabled={k === "category" && !!edit.version}
+                                value={d[k] || ""}
+                                onChange={(e) => change(k, e.target.value)}
+                              >
+                                <option value="">Choose…</option>
+                                {options[k].map((o) => (
+                                  <option key={o}>{o}</option>
+                                ))}
+                              </select>
+                            ) : [
+                                "description",
+                                "guidelines",
+                                "caption",
+                                "feedback",
+                                "body",
+                              ].includes(k) ? (
+                              <textarea
+                                value={d[k] || ""}
+                                onChange={(e) => change(k, e.target.value)}
+                              />
+                            ) : (
+                              <input
+                                required={["name", "position"].includes(k)}
+                                type={
+                                  k === "month"
+                                    ? "month"
+                                    : [
+                                          "day",
+                                          "start",
+                                          "end",
+                                          "renewal",
+                                          "due",
+                                        ].includes(k)
                                       ? "date"
-                                      : [
-                                            "planned",
-                                            "actual",
-                                            "completed",
-                                          ].includes(k)
-                                        ? "datetime-local"
+                                      : k === "actual" &&
+                                          d.actual?.length === 10
+                                        ? "date"
                                         : [
-                                              "views",
-                                              "likes",
-                                              "reach",
-                                              "shares",
-                                              "amount",
-                                              "budget",
-                                              "quantity",
-                                              "position",
-                                              "lead",
+                                              "planned",
+                                              "actual",
+                                              "completed",
                                             ].includes(k)
-                                          ? "number"
-                                          : k === "website"
-                                            ? "url"
-                                            : ["email", "color"].includes(k)
-                                              ? k
-                                              : "text"
-                              }
-                              placeholder={
-                                edit.kind === "Client"
-                                  ? (
-                                      {
-                                        colors: "#4058DA, #FFFFFF",
-                                        fonts: "e.g. Inter, Lora",
-                                        website: "https://",
-                                        services: "e.g. Reels, photography",
-                                      } as Record<string, string>
-                                    )[k]
-                                  : undefined
-                              }
-                              value={d[k] ?? (k === "color" ? "#4058da" : "")}
-                              onChange={(e) =>
-                                change(
-                                  k,
-                                  e.target.type === "number"
-                                    ? e.target.valueAsNumber
-                                    : e.target.value,
-                                )
-                              }
-                            />
+                                          ? "datetime-local"
+                                          : [
+                                                "views",
+                                                "likes",
+                                                "reach",
+                                                "shares",
+                                                "amount",
+                                                "budget",
+                                                "quantity",
+                                                "position",
+                                                "lead",
+                                              ].includes(k)
+                                            ? "number"
+                                            : k === "website"
+                                              ? "url"
+                                              : ["email", "color"].includes(k)
+                                                ? k
+                                                : "text"
+                                }
+                                placeholder={
+                                  edit.kind === "Client"
+                                    ? (
+                                        {
+                                          colors: "#4058DA, #FFFFFF",
+                                          fonts: "e.g. Inter, Lora",
+                                          website: "https://",
+                                          services: "e.g. Reels, photography",
+                                        } as Record<string, string>
+                                      )[k]
+                                    : undefined
+                                }
+                                value={d[k] ?? (k === "color" ? "#4058da" : "")}
+                                onChange={(e) =>
+                                  change(
+                                    k,
+                                    e.target.type === "number"
+                                      ? e.target.valueAsNumber
+                                      : e.target.value,
+                                  )
+                                }
+                              />
+                            )}
+                          </label>
+                          {["logo", "landscapeLogo"].includes(k) && d[k] && (
+                            <button
+                              type="button"
+                              className="removeLogo"
+                              disabled={busy}
+                              aria-label={"Remove " + label(k).toLowerCase()}
+                              onClick={() => {
+                                change(k, undefined);
+                                err("");
+                              }}
+                            >
+                              Remove
+                            </button>
                           )}
-                        </label>
+                        </div>
                       </Fragment>
                     ),
                   )}

@@ -428,7 +428,7 @@ dialog.clientEditor {
   gap: 16px;
   padding: 20px var(--pad) 26px;
 }
-.clientFields > label {
+.clientFields .fieldSlot > label {
   margin: 0;
   font-weight: 600;
   font-size: 14px;
@@ -557,15 +557,176 @@ dialog.clientEditor {
 .workspace section.profileList {
   display: grid;
   grid-template-columns: minmax(0, 1fr);
-  gap: 16px;
-  margin-top: 22px;
-  padding-top: 18px;
-  border-top: 1px solid var(--line);
+  gap: 14px;
   overflow-wrap: anywhere;
 }
-.profileList :is(h3, p) {
+.profileList :is(h2, p) {
   margin: 0;
 }
 .profileList button {
   justify-self: start;
+}
+
+.plainFields .fieldSlot {
+  display: contents;
+}
+.clientFields .fieldSlot {
+  min-width: 0;
+}
+.removeLogo {
+  margin-top: 5px;
+  padding: 5px 10px;
+  font-size: 13px;
+}
+.workspace .socialItem {
+  display: grid;
+  grid-template-columns: 36px minmax(0, 1fr);
+  gap: 12px;
+  align-items: center;
+}
+.socialItem small,
+.socialItem a {
+  display: block;
+}
+.platformMark {
+  display: grid;
+  place-items: center;
+  height: 36px;
+  border-radius: 11px;
+  background: var(--ink);
+  color: var(--panel);
+  font-size: 18px;
+  font-weight: 700;
+}
+.platformMark[data-network="Instagram"] {
+  background: linear-gradient(40deg, #e55026, #a51778, #654aca);
+  font-size: 26px;
+  color: white;
+}
+.platformMark[data-network="Facebook"],
+.platformMark[data-network="LinkedIn"] {
+  background: #1864cc;
+  color: white;
+}
+.platformMark[data-network="YouTube"] {
+  background: #d32230;
+  color: white;
+  font-size: 15px;
+}
+.quickActions,
+.quickActions div,
+.swatches {
+  display: flex;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+.quickActions {
+  margin-top: 14px;
+}
+.quickActions a,
+.assetGrid a {
+  display: inline-block;
+  background: var(--bg);
+  padding: 8px 11px;
+  border-radius: 10px;
+  text-decoration: none;
+  font-size: 14px;
+  font-weight: 600;
+  color: var(--ink);
+}
+.quickActions a:hover,
+.assetGrid a:hover {
+  text-decoration: underline;
+}
+.assetGrid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(130px, 100%), 1fr));
+  gap: 12px;
+  margin-top: 16px;
+}
+.assetGrid img {
+  display: block;
+  width: 100%;
+  height: 96px;
+  object-fit: contain;
+  padding: 10px;
+  background: #eef0f6;
+  border-radius: 10px;
+  margin: 6px 0;
+}
+.swatches button {
+  display: flex;
+  gap: 8px;
+  align-items: center;
+}
+.swatches span {
+  height: 20px;
+  width: 20px;
+  border-radius: 6px;
+  border: 1px solid var(--line);
+}
+.accountSummary {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(142px, 100%), 1fr));
+  gap: 12px;
+  margin: 16px 0;
+}
+.accountSummary div {
+  display: grid;
+  align-content: start;
+  gap: 5px;
+  padding: 14px;
+  background: var(--bg);
+  border-radius: 12px;
+}
+.accountSummary strong {
+  font-size: 20px;
+  font-variant-numeric: tabular-nums;
+}
+.accountSummary .lateDue {
+  color: #b82736;
+}
+.night .accountSummary .lateDue {
+  color: #ff969e;
+}
+
+@media (max-width: 760px) {
+  .clientColumns {
+    display: flex;
+    flex-direction: column;
+    gap: 14px;
+  }
+  .clientColumns > div {
+    display: contents;
+  }
+  .workspace .clientColumns article {
+    margin: 0;
+  }
+  .clientContact {
+    order: -3;
+  }
+  .clientNetworks {
+    order: -1;
+  }
+  .clientColumns article:has(.accountSummary) {
+    order: -2;
+  }
+}
+@media (max-width: 560px) {
+  .accountSummary {
+    grid-template-columns: 1fr;
+    gap: 6px;
+  }
+  .accountSummary div {
+    grid-template-columns: 1fr auto;
+    align-items: center;
+    gap: 2px;
+    padding: 10px 12px;
+  }
+  .accountSummary strong {
+    font-size: 17px;
+  }
+  .accountSummary div small:last-child {
+    grid-column: 1/-1;
+  }
 }

@@ -60,28 +60,49 @@ function ledger(rows: Row[], scope: string) {
 export function Account({ rows, client }: { rows: Row[]; client: string }) {
   const {
     receipts: [p],
-    dues: [b],
+    dues,
   } = ledger(rows, client);
+  const totals = new Map<string, number>();
+  for (const bill of dues)
+    totals.set(
+      bill.data.currency,
+      (totals.get(bill.data.currency) || 0) + bill.balance,
+    );
+  const todayKey = today().slice(0, 10);
+  const next = dues.find((b) => b.data.due >= todayKey);
+  const late = dues.filter((b) => b.data.due < todayKey);
   return (
     <>
       <h2>Payments</h2>
-      <p>
-        {p
-          ? "Last received · " +
-            money(p.data.amount, currencyOf(p, rows)) +
-            " · " +
-            date(p.data.day)
-          : "No payments recorded yet."}
-      </p>
-      <p>
-        {b
-          ? (b.data.due < today().slice(0, 10) ? "Overdue" : "Next payment") +
-            " · " +
-            money(b.balance, b.data.currency) +
-            " · " +
-            date(b.data.due)
-          : "No next payment scheduled."}
-      </p>
+      <div className="accountSummary">
+        <div>
+          <small>Last received</small>
+          <strong>{p ? money(p.data.amount, currencyOf(p, rows)) : "—"}</strong>
+          <small>{p ? date(p.data.day) : "No receipts yet"}</small>
+        </div>
+        <div>
+          <small>Outstanding</small>
+          <strong>
+            {Array.from(totals, ([code, total]) => money(total, code)).join(
+              " + ",
+            ) || money(0)}
+          </strong>
+          <small className={late.length ? "lateDue" : ""}>
+            {late.length
+              ? late.length + " overdue · since " + date(late[0].data.due)
+              : dues.length
+                ? "Includes upcoming payments"
+                : "All clear"}
+          </small>
+        </div>
+        <div>
+          <small>Next payment</small>
+          <strong>
+            {next ? money(next.balance, next.data.currency) : "—"}
+          </strong>
+          <small>{next ? date(next.data.due) : "Not scheduled"}</small>
+        </div>
+      </div>
     </>
   );
 }

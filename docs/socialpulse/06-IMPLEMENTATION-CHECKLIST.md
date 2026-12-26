@@ -135,3 +135,9 @@ Status: **in progress**. This is the master backlog and definition of done, not 
 - [x] Store and preview standard and landscape logos independently. Confirm both survive reload using a temporary client.
 - [x] Improve client editor with section shortcuts, paired logo previews and persistent actions. Verify 390px and 1200px layouts.
 - [x] Align social profiles vertically at desktop and mobile widths. Accept two 2 MB logos together and reject oversized uploads.
+
+## Client overview and logo follow-up
+- [x] Separate contact, social, payment and brand cards. Provide phone, WhatsApp and email links, compact profile names, platform badges and copyable HEX colours.
+- [x] Show last receipt, total remaining by currency, overdue count and next scheduled payment.
+- [x] Validate logo contents and decoding independently of browser MIME labels. Support individual downloads, replacements and removals.
+- [x] Test the picker with two synthetic 1.40 MB images, reload, exact download and removal. All 16 tests, build and formatting passed. Original reported file was unavailable.

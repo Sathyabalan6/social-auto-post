@@ -1,3 +1,4 @@
+import { ContactActions, BrandCard } from "./ClientTools";
 import { ProfileList } from "./SocialProfiles";
 import React from "react";
 import { Account } from "./Payments";
@@ -192,8 +193,14 @@ export function Workspace({
           </button>
         ))}
       </div>
-      <div className="columns">
+      <div className="columns clientColumns">
         <div>
+          {" "}
+          <article>
+            <Account rows={rows} client={client.id} />
+            <button onClick={() => go("Contract")}>Contracts</button>{" "}
+            <button onClick={() => go("Billing")}>Billing</button>
+          </article>
           <article>
             <section>
               <h2>Recent creatives</h2>
@@ -240,25 +247,12 @@ export function Workspace({
               </button>
             ))}
           </article>
+          <BrandCard data={d} edit={() => edit(client)} />
         </div>
         <div>
-          <article>
+          <article className="clientContact">
             <h2>Client details</h2>
-            {["logo", "landscapeLogo"].map(
-              (key) =>
-                d[key] && (
-                  <p key={key}>
-                    <small>
-                      {key === "logo" ? "Standard logo" : "Landscape logo"}
-                    </small>
-                    <img
-                      className="brandPreview"
-                      src={d[key]}
-                      alt={key === "logo" ? "Standard logo" : "Landscape logo"}
-                    />
-                  </p>
-                ),
-            )}
+            <ContactActions data={d} />
             {[
               "industry",
               "contact",
@@ -267,9 +261,6 @@ export function Workspace({
               "website",
               "description",
               "services",
-              "colors",
-              "fonts",
-              "guidelines",
             ].map(
               (k) =>
                 d[k] && (
@@ -293,8 +284,11 @@ export function Workspace({
                   </p>
                 ),
             )}
+          </article>
+          <article className="clientNetworks">
             <ProfileList text={d.handles} edit={() => edit(client)} />
           </article>
+
           <article>
             <h2>Monthly targets</h2>
             {targets.length === 0 && (
@@ -307,11 +301,6 @@ export function Workspace({
               </p>
             ))}
             <button onClick={() => go("Target")}>Manage targets</button>
-          </article>
-          <article>
-            <Account rows={rows} client={client.id} />
-            <button onClick={() => go("Contract")}>Contracts</button>{" "}
-            <button onClick={() => go("Billing")}>Billing</button>
           </article>
           <button onClick={archive}>
             {d.archived ? "Restore client" : "Archive client"}
