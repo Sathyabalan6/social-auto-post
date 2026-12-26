@@ -730,3 +730,81 @@ dialog.clientEditor {
     grid-column: 1/-1;
   }
 }
+dialog.taskEditor {
+  width: min(540px, 95vw);
+  padding: 0;
+  overflow: hidden;
+  max-height: 95dvh;
+}
+.taskEditor form {
+  display: flex;
+  flex-direction: column;
+  max-height: 92dvh;
+}
+.taskEditor h2 {
+  margin: 18px 22px 4px;
+}
+.taskEditor .plainFields {
+  display: block;
+  overflow: auto;
+  overscroll-behavior: contain;
+  padding: 0 22px 8px;
+}
+.taskEditor form > section {
+  padding: 14px 22px;
+  border-top: 1px solid var(--line);
+}
+.taskEditor [role="alert"] {
+  margin: 0 22px 10px;
+  font-weight: 600;
+}
+.night .taskEditor [role="alert"] {
+  color: #ffadb5;
+}
+.taskItems {
+  padding: 12px;
+  display: grid;
+  gap: 10px;
+}
+.taskSwitch {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 6px;
+}
+.taskSwitch button[aria-pressed="true"] {
+  background: var(--blue);
+  color: white;
+}
+.taskItem {
+  display: grid;
+  grid-template-columns: 22px minmax(0, 1fr) 36px;
+  align-items: center;
+  gap: 8px;
+}
+.taskItem button {
+  padding: 6px;
+}
+.taskItem input[type="checkbox"],
+.taskList input {
+  width: 18px;
+  height: 18px;
+  accent-color: var(--blue);
+  flex: none;
+  margin: 0;
+}
+.taskList {
+  margin: 14px 0;
+}
+.taskList label {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 10px 0;
+  border-bottom: 1px solid var(--line);
+  margin: 0;
+  cursor: pointer;
+}
+.taskList input:checked + span {
+  text-decoration: line-through;
+  color: var(--dim);
+}

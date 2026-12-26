@@ -109,7 +109,22 @@ const schemas = {
     lead,
     source: id.optional(),
     ...common,
-    type: name,
+    type: z
+      .string()
+      .trim()
+      .max(180)
+      .optional()
+      .transform((v) => v || "Task"),
+    checklist: z
+      .array(
+        z.strictObject({
+          text: z.string().trim().min(1).max(500),
+          done: z.boolean(),
+        }),
+      )
+      .min(1)
+      .max(100)
+      .optional(),
     planned: optionalTime,
     completed: optionalTime,
     ...fields("description"),
@@ -269,6 +284,19 @@ function save(db, input) {
   if (!parsed.success) {
     const issue = parsed.error.issues[0];
     const field = String(issue.path[0] || "");
+    if (kind === "Task")
+      fail(
+        {
+          name: "Enter a task name of up to 180 characters.",
+          type: "Keep the task category under 181 characters.",
+          planned: "Choose a planned date and time or leave it blank.",
+          completed: "Choose a completion date and time or leave it blank.",
+          description: "Shorten the task description to 30,000 characters.",
+          lead: "Enter whole reminder minutes from 0 to 525600, or leave it blank for 30 minutes.",
+          checklist:
+            "Enter 1 to 100 checklist items, each up to 500 characters.",
+        }[field] || "Check the task details and try again.",
+      );
     if (kind === "Payment" || kind === "Billing")
       fail(
         {

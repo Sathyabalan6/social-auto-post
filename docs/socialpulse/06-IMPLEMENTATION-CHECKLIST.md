@@ -141,3 +141,8 @@ Status: **in progress**. This is the master backlog and definition of done, not 
 - [x] Show last receipt, total remaining by currency, overdue count and next scheduled payment.
 - [x] Validate logo contents and decoding independently of browser MIME labels. Support individual downloads, replacements and removals.
 - [x] Test the picker with two synthetic 1.40 MB images, reload, exact download and removal. All 16 tests, build and formatting passed. Original reported file was unavailable.
+
+## Task form and checklist
+- [x] Default missing task type, explain invalid fields and omit Content and Campaign selectors without dropping saved links.
+- [x] Start a checklist with five rows, allow additional items and show saved progress on task cards. Complete on the final tick and reopen on uncheck.
+- [x] Verify task creation, validation, reload, completion and reopening in an isolated mobile browser. Check calendar events and existing linked tasks.

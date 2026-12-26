@@ -1,3 +1,4 @@
+import { TaskList } from "./Tasks";
 import { money, currencyOf } from "./Payments";
 import React, { useState, useEffect, useRef } from "react";
 import type { Row, Data } from "./main";
@@ -96,10 +97,11 @@ export function Detail({ row, rows, files, close, edit, move, link }: Details) {
           ))}
         </>
       )}
+      {d.checklist && <TaskList items={d.checklist} />}
       {Object.entries(d)
         .filter(
           ([k, v]) =>
-            !["type", "archived", "name", "logo"].includes(k) &&
+            !["type", "archived", "name", "logo", "checklist"].includes(k) &&
             v != null &&
             v !== "",
         )

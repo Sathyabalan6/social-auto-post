@@ -1,3 +1,4 @@
+import { ChecklistEditor, TaskList, withItems, type Item } from "./Tasks";
 import { readLogo } from "./ClientTools";
 import { Fragment } from "react";
 import { ProfileFields } from "./SocialProfiles";
@@ -62,7 +63,7 @@ const forms: Record<string, string> = {
   Billing: "name currency amount due lead",
   Payment: "name bill amount day",
   Reminder: "name type planned lead",
-  Task: "name type description planned completed lead content campaign",
+  Task: "name checklist description planned completed lead type",
   Festival: "name day description lead",
   Content:
     "name type description caption hashtags contributors platforms planned workflow approval feedback lead",
@@ -401,6 +402,33 @@ function App() {
   }
   async function submit(r: Row) {
     if (busy) return;
+    if (r.kind === "Task") {
+      const d = r.data;
+      if (!d.name?.trim()) return err("Enter a task name.");
+      if (d.name.trim().length > 180)
+        return err("Shorten the task name to 180 characters.");
+      if (
+        d.lead != null &&
+        (!Number.isInteger(d.lead) || d.lead < 0 || d.lead > 525600)
+      )
+        return err("Enter whole reminder minutes from 0 to 525600.");
+      if (d.checklist) {
+        if (!d.checklist.some((item: Item) => item.text.trim()))
+          return err(
+            "Enter at least one checklist item or choose Regular task.",
+          );
+        r = withItems(r, d.checklist);
+      }
+      saving(true);
+      try {
+        return await save({
+          ...r,
+          data: { ...r.data, type: d.type?.trim() || "Task" },
+        });
+      } finally {
+        saving(false);
+      }
+    }
     if (!linkOnly && !links.length && !media.length) return save(r);
     if (!online || pending.length || conflict)
       return err(
@@ -1188,6 +1216,30 @@ function App() {
                       <button onClick={() => view(r)}>View details</button>
                     </>
                   )}
+                  {page === "Task" && r.data.checklist && (
+                    <TaskList
+                      items={r.data.checklist}
+                      disabled={busy || arch}
+                      toggle={async (index) => {
+                        if (busy) return;
+                        saving(true);
+                        try {
+                          await save(
+                            withItems(
+                              r,
+                              r.data.checklist.map((item: Item, i: number) =>
+                                i === index
+                                  ? { ...item, done: !item.done }
+                                  : item,
+                              ),
+                            ),
+                          );
+                        } finally {
+                          saving(false);
+                        }
+                      }}
+                    />
+                  )}
                   {page !== "Content" &&
                     Object.entries(r.data)
                       .filter(
@@ -1195,6 +1247,7 @@ function App() {
                           ![
                             "logo",
                             "landscapeLogo",
+                            "checklist",
                             "color",
                             "name",
                             "archived",
@@ -1364,15 +1417,20 @@ function App() {
                       Link task
                     </button>
                   )}
-                  {page === "Task" && !r.data.completed && (
-                    <button
-                      onClick={() =>
-                        save({ ...r, data: { ...r.data, completed: today() } })
-                      }
-                    >
-                      Complete
-                    </button>
-                  )}
+                  {page === "Task" &&
+                    !r.data.checklist &&
+                    !r.data.completed && (
+                      <button
+                        onClick={() =>
+                          save({
+                            ...r,
+                            data: { ...r.data, completed: today() },
+                          })
+                        }
+                      >
+                        Complete
+                      </button>
+                    )}
                   <button onClick={() => open(r)}>Edit</button>{" "}
                   <button
                     onClick={() =>
@@ -1420,7 +1478,13 @@ function App() {
       {edit && (
         <dialog
           ref={dialog}
-          className={edit.kind === "Client" ? "clientEditor" : undefined}
+          className={
+            edit.kind === "Client"
+              ? "clientEditor"
+              : edit.kind === "Task"
+                ? "taskEditor"
+                : undefined
+          }
           aria-labelledby={edit.kind === "Client" ? "editorTitle" : undefined}
           onCancel={(e) => (busy ? e.preventDefault() : open(null))}
         >
@@ -1503,7 +1567,20 @@ function App() {
                 )}
                 {!linkOnly &&
                   forms[edit.kind].split(" ").map((k) =>
-                    k === "handles" ? (
+                    k === "checklist" ? (
+                      <ChecklistEditor
+                        key={k}
+                        items={d.checklist}
+                        change={(items) => {
+                          err("");
+                          change("checklist", items);
+                        }}
+                      />
+                    ) : edit.kind === "Task" &&
+                      ((k === "completed" && d.checklist) ||
+                        (k === "type" &&
+                          !edit.version &&
+                          !d.type)) ? null : k === "handles" ? (
                       <ProfileFields
                         key={edit.id}
                         text={d.handles || ""}
@@ -1519,7 +1596,9 @@ function App() {
                         )}
                         <div className="fieldSlot" data-field={k}>
                           <label>
-                            {label(k)}
+                            {edit.kind === "Task" && k === "type"
+                              ? "Category (optional)"
+                              : label(k)}
                             {k === "color" && (
                               <output>{d.color || "#4058da"}</output>
                             )}
@@ -1705,7 +1784,9 @@ function App() {
                                   change(
                                     k,
                                     e.target.type === "number"
-                                      ? e.target.valueAsNumber
+                                      ? e.target.value === ""
+                                        ? undefined
+                                        : e.target.valueAsNumber
                                       : e.target.value,
                                   )
                                 }
