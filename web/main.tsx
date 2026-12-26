@@ -1509,7 +1509,7 @@ function App() {
                         {k === "logo" && (
                           <h3 className="logoHeading" tabIndex={-1}>
                             Brand logos{" "}
-                            <small>PNG, JPEG or WebP · Up to 280 KB each</small>
+                            <small>PNG, JPEG or WebP · Up to 2 MB each</small>
                           </h3>
                         )}
                         <label data-field={k}>
@@ -1593,7 +1593,7 @@ function App() {
 
                                   e.target.value = "";
                                   if (
-                                    f.size > 280000 ||
+                                    f.size > 2 * 1024 * 1024 ||
                                     ![
                                       "image/png",
                                       "image/jpeg",
@@ -1601,7 +1601,7 @@ function App() {
                                     ].includes(f.type)
                                   )
                                     return err(
-                                      "Choose a PNG, JPEG or WebP logo up to 280 KB.",
+                                      "Choose a PNG, JPEG or WebP logo up to 2 MB.",
                                     );
                                   err("");
                                   saving(true);

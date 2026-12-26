@@ -553,3 +553,19 @@ dialog.clientEditor {
     max-height: 54px;
   }
 }
+
+.workspace section.profileList {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 16px;
+  margin-top: 22px;
+  padding-top: 18px;
+  border-top: 1px solid var(--line);
+  overflow-wrap: anywhere;
+}
+.profileList :is(h3, p) {
+  margin: 0;
+}
+.profileList button {
+  justify-self: start;
+}

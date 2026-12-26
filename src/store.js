@@ -16,10 +16,17 @@ const optionalTime = z
   .union([z.literal(""), z.iso.datetime({ local: true })])
   .optional();
 const lead = z.int().min(0).max(525600).optional();
+const logoBytes = 2 * 1024 * 1024;
 const clientLogo = z
   .string()
-  .max(400000)
+  .max(23 + 4 * Math.ceil(logoBytes / 3), "Each logo must be 2 MB or smaller.")
   .regex(/^data:image\/(png|jpeg|webp);base64,[a-zA-Z0-9+/=]+$/)
+  .refine(
+    (value) =>
+      Buffer.byteLength(value.slice(value.indexOf(",") + 1), "base64") <=
+      logoBytes,
+    "Each logo must be 2 MB or smaller.",
+  )
   .optional();
 const money = z.int().min(0).max(1000000000000),
   currency = z.string().regex(/^[A-Z]{3}$/),

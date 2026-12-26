@@ -9,7 +9,6 @@ module.exports = function (app, root = home, calendar) {
     crypto.randomUUID(),
     crypto.randomBytes(64),
   );
-  app.use("/api", require("express").json({ limit: "1mb" }));
   app.get("/api/access", (req, res) => {
     if (req.get("X-SocialPulse") !== "workspace") return res.sendStatus(403);
     res.cookie("pulse", session, {
@@ -31,6 +30,10 @@ module.exports = function (app, root = home, calendar) {
       return res.sendStatus(401);
     next();
   });
+  // Two 2 MiB logos expand to about 5.34 MiB when base64 encoded.
+  const json = require("express").json;
+  app.post(["/api/records", "/api/import"], json({ limit: "7mb" }));
+  app.use("/api", json({ limit: "1mb" }));
   require("./calendar")(app, db, calendar?.config, calendar?.request);
   app.get("/api/events", (req, res) =>
     res.json(require("./events").events(db, req.query.client || null)),

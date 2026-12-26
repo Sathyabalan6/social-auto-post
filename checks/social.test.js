@@ -73,8 +73,49 @@ test("client social profiles preserve existing links and additional accounts", a
   ]) {
     assert.equal(await page.getByAltText(label).getAttribute("src"), url);
   }
+  for (const width of [1200, 390]) {
+    await page.setViewportSize({ width, height: 800 });
+    assert.ok(
+      await page.locator(".profileList").evaluate((list) => {
+        const nodes = [...list.children].map((c) => c.getBoundingClientRect());
+        return (
+          list.scrollWidth <= list.clientWidth &&
+          nodes.every(
+            (r, i) =>
+              r.left === nodes[0].left && (!i || r.top >= nodes[i - 1].bottom),
+          )
+        );
+      }),
+    );
+  }
   await page.locator('a[href="' + original + '"]').waitFor();
   await page.locator('a[href="https://facebook.com/acorn"]').waitFor();
   await page.getByText("@acorn").waitFor();
   await page.getByText("@second").waitFor();
+});
+
+test("two 2 MB logos fit together and one extra byte is rejected", async (t) => {
+  const { call, save } = await require("./helper")(t);
+  const image = (n) =>
+    "data:image/png;base64," + Buffer.alloc(n, 1).toString("base64");
+  const size = 2 * 1024 * 1024;
+  const logo = image(size);
+  const row = await save("Client", {
+    name: "Boundary",
+    logo,
+    landscapeLogo: logo,
+  });
+  const stored = (await call("records")).find((r) => r.id === row.id);
+  for (const k of ["logo", "landscapeLogo"]) {
+    assert.ok(stored.data[k] === logo);
+    await call(
+      "records",
+      {
+        ...row,
+        op: crypto.randomUUID(),
+        data: { name: "Too big", [k]: image(size + 1) },
+      },
+      400,
+    );
+  }
 });

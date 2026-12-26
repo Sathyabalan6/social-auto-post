@@ -143,7 +143,7 @@ export function ProfileList({
   edit: () => void;
 }) {
   return (
-    <section style={{ overflowWrap: "anywhere" }}>
+    <section className="profileList">
       <h3>Social profiles</h3>
       {profiles(text).map(({ platform, value }, i) => (
         <p key={i}>
