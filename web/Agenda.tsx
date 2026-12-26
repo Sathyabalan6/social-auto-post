@@ -1,25 +1,29 @@
 import React, { useState } from "react";
-export const today = () =>
+import {project} from './projection'
+ import type {Row} from './main'
+ export const today = () =>
   new Date(Date.now() + 19800000).toISOString().slice(0, 16);
 const shift = (day: string, n: number) =>
   new Date(Date.parse(day) + 86400000 * n).toISOString().slice(0, 10);
 type Item = Record<string, any>;
 export function Agenda({
-  events,
+  events:raw,rows,files,
   timeline,
   clients,
   view,
   move,
   add,
 }: {
-  events: Item[];
+  events: Item[];rows:Row[];files:Item[];
   timeline: boolean;
   clients: Item[];
   view: (id: string) => void;
   move: (id: string, day: string) => void;
   add: (day: string) => void;
 }) {
-  const [day, date] = useState(today().slice(0, 10)),
+const [history,showHistory]=useState(false),[expanded,expand]=useState<string[]>([])
+ const events=project(raw,rows,files,timeline&&history)
+ const [day, date] = useState(today().slice(0, 10)),
     [mode, set] = useState("Month"),
     [type, kind] = useState(""),
     [status, filter] = useState(""),
@@ -53,15 +57,16 @@ export function Agenda({
           ev.dataTransfer.setData("application/x-record", e.source)
         }
       >
-        {timeline && e.file && e.mime !== "application/pdf" && (
-          <img width="70" alt="" src={"/api/files/" + e.file + "?preview=1"} />
+        {e.file && e.mime !== "application/pdf" && (
+          <img className="eventThumb" width="70" alt="" src={"/api/files/" + e.file + "?preview=1"} />
         )}
         <small>
           {c?.data.name} ·{" "}
-          {timeline ? e.time.replace("T", " ") : e.time.slice(11) || "All day"}
+          {timeline ? e.time.replace("T", " ") : e.time.slice(11) || (e.label==='Festival'?'All day':'')} {e.platforms&&' · '+e.type}
         </small>
         <br />
         {e.label} · {e.title} {e.detail}
+ {e.platforms&&<span className="platforms">{e.platforms.map((p:string)=><span key={p}>{p}</span>)}</span>}
         {e.editable &&
           (e.done ? (
             " · Done"
@@ -134,7 +139,10 @@ export function Agenda({
           </select>
         ))}
       </section>
-      <p>India time · Select an event to open its record.</p>
+      {timeline&&<label><input type="checkbox" checked={history} onChange={e=>showHistory(e.target.checked)}/> Show technical history (creation and uploads)</label>}
+ <p>India time · Select a card for details</p>
+ {!timeline&&mode!=='Day'&&<div className="weekday">{Array.from({length:7},(_,i)=><small key={i}>{new Date(shift(mode==='Month'?shift(first,-new Date(first).getUTCDay()):first,i)).toLocaleDateString('en-IN',{weekday:'short',timeZone:'UTC'})}</small>)}</div>}
+ {timeline&&!filtered.length&&<p>No matching activity.</p>}
       {timeline ? (
         filtered.reverse().map(event)
       ) : (
@@ -162,7 +170,10 @@ export function Agenda({
                   })}{" "}
                   +
                 </button>
-                {filtered.filter((e) => e.time.startsWith(date)).map(event)}
+                {(()=>{const cards=filtered.filter(e=>e.time.startsWith(date))
+ const compact=mode==='Month'&&cards.length>3,full=expanded.includes(date)
+ return <>{(compact&&!full?cards.slice(0,3):cards).map(event)}
+ {compact&&<button onClick={()=>expand(full?expanded.filter(x=>x!==date):[...expanded,date])}>{full?'Show less':'+'+(cards.length-3)+' more'}</button>}</>})()}
               </div>
             ),
           )}

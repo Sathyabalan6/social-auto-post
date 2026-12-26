@@ -125,3 +125,6 @@ npm run build passed. npm test 11/11 passed on synthetic workspaces, including d
 
 ## Phase 8.1
 Verified a private SQLite backup and 10 registered media files including previews before work. No production migration. Client URLs keep existing IDs. npm run build and node --test checks/browser.test.js checks/flows.test.js passed 2/2. Chrome opened the dedicated profile, edited only through Edit profile and reloaded the scoped route offline and online. Separate two-client checks follow.
+
+## Phase 8.2
+npm run build and node --test checks/workspace.test.js checks/flows.test.js passed 2/2. Verified one three-platform reel, another same-title reel, different-date posts, client isolation, master calendar, Reel filter, timeline history and preservation of all six publication records. Raw event feed remains unchanged for reminder and sync workers.

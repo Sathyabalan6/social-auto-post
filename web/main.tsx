@@ -695,7 +695,7 @@ const section=Object.keys(sections).find(k=>sections[k].includes(page))||'Client
         ) : page === "Import" ? (
           <Importer {...{ api, rows, scope, files, events, load }} />
         ) : ["Timeline", "Calendar"].includes(page) ? (
-          <Agenda
+          <Agenda key={page+scope} rows={rows} files={files}
             timeline={page === "Timeline"}
             events={events.filter(
               (e) =>

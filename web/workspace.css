@@ -20,3 +20,10 @@
 @media(max-width:1000px){.numbers{grid-template-columns:repeat(2,minmax(0,1fr))}.numbers button{padding:12px}.columns{display:block}}
 @media(max-width:760px){.subnav{overflow:auto;flex-wrap:nowrap}.subnav button{white-space:nowrap}.profile h1{font-size:24px}.workspace section{gap:8px}.workspace article{padding:15px}}
 @media print{main>.profile,main>.subnav{display:none!important}}
+.weekday{display:grid;grid-template-columns:repeat(7,1fr);text-align:center;padding:8px}
+.event{padding:8px;font-size:12px;background:var(--bg)}
+.eventThumb{display:block;width:100%;max-width:130px;height:72px;object-fit:cover;border-radius:7px;margin-bottom:6px}
+.platforms{display:flex;flex-wrap:wrap;gap:4px;margin-top:6px}
+.platforms span{padding:2px 5px;border:1px solid var(--line);border-radius:6px;font-size:11px;max-width:100%;background:var(--panel)}
+.days.Month>div>button:first-child{font-size:13px;border:0;padding:4px}
+@media(max-width:950px){.weekday{display:none}.days>div{min-height:0;margin-bottom:4px}}
