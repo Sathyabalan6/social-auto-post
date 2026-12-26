@@ -62,6 +62,21 @@ function report(records, from, to, type = "") {
     planned,
     active,
     budgets: totals(active, (r) => r.data.budget),
+    received: totals(
+      list("Payment")
+        .filter((r) => within(r.data.day))
+        .map((r) => ({
+          ...r,
+          data: {
+            ...r.data,
+            currency:
+              r.data.currency ||
+              bills.find((b) => b.id === r.data.bill)?.data.currency ||
+              "INR",
+          },
+        })),
+      (r) => r.data.amount,
+    ),
     outstanding: totals(bills, (r) => r.balance),
     publications: publications.filter((p) => within(p.data.actual)),
     pending: content.filter((c) => c.data.approval === "Pending"),

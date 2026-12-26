@@ -1,0 +1,89 @@
+.payments .columns {
+  align-items: start;
+}
+.payments h2 {
+  margin: 4px 0 20px;
+}
+.payments h3 {
+  margin: 12px 0 6px;
+}
+.receipt,
+.due {
+  border-top: 1px solid var(--line);
+  padding: 16px 0;
+}
+.receipt {
+  display: flex;
+  justify-content: space-between;
+  gap: 10px;
+  align-items: center;
+}
+.receipt > div {
+  min-width: 0;
+}
+.receipt > div:last-child {
+  text-align: right;
+}
+.receipt small,
+.receipt strong {
+  display: block;
+}
+.receipt button {
+  font-size: 13px;
+  margin-top: 4px;
+  padding: 4px 12px;
+}
+.payForm label {
+  margin: 12px 0;
+}
+.payForm small {
+  display: block;
+  margin-top: -8px;
+}
+.payForm .invalid {
+  color: #bc2929;
+  font-size: 14px;
+  display: block;
+  margin-top: 4px;
+}
+.night .payForm .invalid {
+  color: #ffa39d;
+}
+.payForm input:focus,
+.payForm select:focus {
+  outline: 2px solid var(--blue);
+}
+.payForm summary {
+  cursor: pointer;
+  color: var(--dim);
+}
+.payForm section {
+  margin-top: 20px;
+}
+.archivePayment {
+  margin-top: 16px;
+  font-size: 13px;
+}
+.payments article {
+  border-top: 1px solid var(--line);
+}
+@media (max-width: 560px) {
+  .payments section > div {
+    display: grid;
+    gap: 8px;
+    width: 100%;
+  }
+  .payments .columns {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .payments article {
+    padding: 16px;
+  }
+  .receipt {
+    flex-wrap: wrap;
+  }
+  .payments h1 {
+    margin-bottom: 4px;
+  }
+}

@@ -70,7 +70,9 @@ const schemas = {
   }),
   Payment: z.strictObject({
     ...common,
-    bill: id,
+    bill: id.optional(),
+    method: name.optional(),
+    currency: currency.optional(),
     day: z.iso.date(),
     amount: money.positive(),
   }),
@@ -254,7 +256,25 @@ function save(db, input) {
     })
     .parse(input);
   if (!Object.hasOwn(schemas, kind)) fail("Unknown record");
-  const data = schemas[kind].parse(input.data);
+  const parsed = schemas[kind].safeParse(input.data);
+  if (!parsed.success) {
+    const issue = parsed.error.issues[0];
+    const field = String(issue.path[0] || "");
+    if (kind === "Payment" || kind === "Billing")
+      fail(
+        {
+          day: "Choose the date you received the payment.",
+          due: "Choose the next payment date.",
+          amount: "Enter a valid amount greater than zero.",
+          name: "Enter what the payment is for.",
+          method: "Choose a payment method.",
+          currency: "Choose a three-letter currency code.",
+          bill: "Select an existing payment due.",
+        }[field] || "Check the payment details and try again.",
+      );
+    throw parsed.error;
+  }
+  const data = parsed.data;
   const done = db.prepare("select * from changes where op=?").get(op);
   if (done) {
     if (
@@ -328,7 +348,11 @@ function save(db, input) {
       .get(client, key, data.month, data.type)
   )
     fail("Target already exists");
-  if (kind === "Billing" || kind === "Payment") {
+  if (kind === "Payment" && !data.bill) {
+    if (!data.method) fail("Choose a payment method.");
+    if (!data.currency) fail("Choose a currency.");
+  }
+  if (kind === "Billing" || (kind === "Payment" && data.bill)) {
     const bill = kind === "Billing" ? key : data.bill;
     const obligation =
       kind === "Billing" ? { kind, client, data } : get(db, bill);
@@ -337,7 +361,13 @@ function save(db, input) {
       obligation.client !== client ||
       (kind === "Payment" && obligation.data.archived)
     )
-      fail("Invalid obligation");
+      fail("Choose an open payment due for this client.");
+    if (
+      kind === "Payment" &&
+      data.currency &&
+      data.currency !== obligation.data.currency
+    )
+      fail("Use the same currency as the payment due.");
     const paid = db
       .prepare(
         "select coalesce(sum(json_extract(data,'$.amount')),0) n from records where kind='Payment' and id!=? and json_extract(data,'$.bill')=? and coalesce(json_extract(data,'$.archived'),0)=0",
@@ -347,13 +377,17 @@ function save(db, input) {
       paid + (kind === "Payment" && !data.archived ? data.amount : 0) >
       obligation.data.amount
     )
-      fail("Amount exceeds outstanding balance");
+      fail(
+        "Amount exceeds outstanding balance. Check the amount or record a separate payment.",
+      );
     if (
       kind === "Billing" &&
       paid &&
       (data.archived || old.data.currency !== data.currency)
     )
-      fail("Existing payments depend on this bill");
+      fail(
+        "This payment due already has receipts. Keep its currency and leave it active.",
+      );
   }
   const now = new Date().toISOString();
   db.prepare(

@@ -5,6 +5,7 @@ import { Google } from "./Google";
 import * as vault from "./offline";
 if ("serviceWorker" in navigator) navigator.serviceWorker.register("/sw.js");
 import { Reports, Importer } from "./Reports";
+import { Payments, PaymentForm } from "./Payments";
 import { Home } from "./Home";
 import { Detail, Links, entry, type Entry } from "./Creative";
 import { Agenda, today } from "./Agenda";
@@ -299,7 +300,9 @@ function App() {
     window.addEventListener("hashchange", route);
     return () => window.removeEventListener("hashchange", route);
   }, []);
+  const billingPage = page === "Billing" || page === "Payment";
   function add(kind = page, data: Data = {}) {
+    err("");
     if (!clients.length && !["Client", "Workflow"].includes(kind))
       return err("Create a client first");
     open({
@@ -344,6 +347,44 @@ function App() {
     if (!r) return;
     if (r.kind === "Client") go("Client", r.id);
     else inspect(r.kind === "Publication" ? r.data.content : r.id);
+  }
+  async function savePayment(row: Row, next?: Row) {
+    err("");
+    if (!next) return save(row);
+    if (!online || pending.length || conflict)
+      return err(
+        "Reconnect and sync pending changes to save both payments together.",
+      );
+    saving(true);
+    try {
+      const result = await api("import", {
+        items: [row, next].map((item) => ({
+          ...item,
+          op: crypto.randomUUID(),
+        })),
+        commit: true,
+      });
+      if (!result.applied)
+        return err(
+          result.errors
+            .map(
+              (e: Data) =>
+                (e.row === 2 ? "Next payment — " : "Payment received — ") +
+                e.message,
+            )
+            .join(" "),
+        );
+      open(null);
+      await load();
+    } catch (e) {
+      if (e instanceof TypeError)
+        err(
+          "Connection interrupted. Check payment history before trying again.",
+        );
+      else report(e as Error);
+    } finally {
+      saving(false);
+    }
   }
   function addLinks(r: Row) {
     linkMode(true);
@@ -584,7 +625,6 @@ function App() {
         "Reminder",
         "Contract",
         "Target",
-        "Payment",
         "Publication",
         "Metric",
         "Festival",
@@ -682,7 +722,11 @@ function App() {
                 add(p);
               }}
             >
-              New {p}
+              {p === "Payment"
+                ? "Record payment"
+                : p === "Billing"
+                  ? "Schedule next payment"
+                  : "New " + p}
             </button>
           ))}
       </dialog>
@@ -720,7 +764,13 @@ function App() {
           >
             <option value="">Quick add</option>
             {Object.keys(forms).map((k) => (
-              <option key={k}>{k}</option>
+              <option key={k} value={k}>
+                {k === "Payment"
+                  ? "Record payment"
+                  : k === "Billing"
+                    ? "Schedule next payment"
+                    : k}
+              </option>
             ))}
           </select>
         </header>
@@ -905,7 +955,7 @@ function App() {
             <p>Enter regional and movable dates from your approved calendar.</p>
           </details>
         )}
-        {!(page === "Client" && current) && (
+        {!billingPage && !(page === "Client" && current) && (
           <section>
             <h1>{page === "Client" ? "Clients" : title(page)}</h1>
             {forms[page] && (
@@ -933,6 +983,17 @@ function App() {
           ) : (
             <Directory {...{ list, rows, go, arch, archive }} />
           )
+        ) : billingPage ? (
+          <Payments
+            rows={rows}
+            scope={scope}
+            edit={(r) => {
+              err("");
+              open(r);
+            }}
+            add={add}
+            save={save}
+          />
         ) : page === "Dashboard" ? (
           <Home {...{ rows, summary, events, go, view, add }} />
         ) : page === "Analytics" ? (
@@ -1339,177 +1400,197 @@ function App() {
           ref={dialog}
           onCancel={(e) => (busy ? e.preventDefault() : open(null))}
         >
-          <form
-            onSubmit={(e) => {
-              e.preventDefault();
-              submit(edit);
-            }}
-          >
-            <h2>
-              {linkOnly
-                ? "Add links · " + d.name
-                : (edit.version ? "Edit " : "New ") + edit.kind.toLowerCase()}
-            </h2>
-            {!linkOnly && edit.client && (
-              <label>
-                Client
-                <select
-                  disabled={!!edit.version}
-                  value={edit.client}
-                  onChange={(e) => open({ ...edit, client: e.target.value })}
-                >
-                  {clients.map((c) => (
-                    <option key={c.id} value={c.id}>
-                      {c.data.name}
-                    </option>
-                  ))}
-                </select>
-              </label>
-            )}
-            {!linkOnly &&
-              forms[edit.kind].split(" ").map((k) => (
-                <label key={k}>
-                  {label(k)}
-                  {k === "pinned" ? (
-                    <input
-                      type="checkbox"
-                      checked={!!d[k]}
-                      onChange={(e) => change(k, e.target.checked)}
-                    />
-                  ) : choices[k] ? (
-                    <select
-                      required={!["Task", "Note"].includes(edit.kind)}
-                      value={d[k] || ""}
-                      onChange={(e) => change(k, e.target.value || undefined)}
-                    >
-                      <option value="">Choose…</option>
-                      {rows
-                        .filter(
-                          (r) =>
-                            r.kind === choices[k] &&
-                            (!r.client || r.client === edit.client) &&
-                            (!r.data.archived || r.id === d[k]),
-                        )
-                        .sort((a, b) => a.data.position - b.data.position)
-                        .map((r) => (
-                          <option key={r.id} value={r.id}>
-                            {r.data.name}
-                          </option>
-                        ))}
-                    </select>
-                  ) : k === "logo" ? (
-                    <input
-                      type="file"
-                      accept="image/jpeg,image/png,image/webp"
-                      onChange={(e) => {
-                        const f = e.target.files?.[0];
-                        if (!f) return;
-                        if (f.size > 280000) return err("Logo too large");
-                        const reader = new FileReader();
-                        reader.onload = () => change(k, reader.result);
-                        reader.readAsDataURL(f);
-                      }}
-                    />
-                  ) : options[k] ? (
-                    <select
-                      required
-                      disabled={k === "category" && !!edit.version}
-                      value={d[k] || ""}
-                      onChange={(e) => change(k, e.target.value)}
-                    >
-                      <option value="">Choose…</option>
-                      {options[k].map((o) => (
-                        <option key={o}>{o}</option>
-                      ))}
-                    </select>
-                  ) : [
-                      "description",
-                      "guidelines",
-                      "caption",
-                      "feedback",
-                      "body",
-                    ].includes(k) ? (
-                    <textarea
-                      value={d[k] || ""}
-                      onChange={(e) => change(k, e.target.value)}
-                    />
-                  ) : (
-                    <input
-                      required={["name", "position"].includes(k)}
-                      type={
-                        k === "month"
-                          ? "month"
-                          : ["day", "start", "end", "renewal", "due"].includes(
-                                k,
-                              )
-                            ? "date"
-                            : k === "actual" && d.actual?.length === 10
-                              ? "date"
-                              : ["planned", "actual", "completed"].includes(k)
-                                ? "datetime-local"
-                                : [
-                                      "views",
-                                      "likes",
-                                      "reach",
-                                      "shares",
-                                      "amount",
-                                      "budget",
-                                      "quantity",
-                                      "position",
-                                      "lead",
-                                    ].includes(k)
-                                  ? "number"
-                                  : k === "website"
-                                    ? "url"
-                                    : ["email", "color"].includes(k)
-                                      ? k
-                                      : "text"
-                      }
-                      value={d[k] ?? (k === "color" ? "#4058da" : "")}
-                      onChange={(e) =>
-                        change(
-                          k,
-                          e.target.type === "number"
-                            ? e.target.valueAsNumber
-                            : e.target.value,
-                        )
-                      }
-                    />
-                  )}
+          {["Payment", "Billing"].includes(edit.kind) ? (
+            <PaymentForm
+              key={edit.id}
+              row={edit}
+              rows={rows}
+              error={error}
+              cancel={() => {
+                open(null);
+                err("");
+              }}
+              submit={savePayment}
+            />
+          ) : (
+            <form
+              onSubmit={(e) => {
+                e.preventDefault();
+                submit(edit);
+              }}
+            >
+              <h2>
+                {linkOnly
+                  ? "Add links · " + d.name
+                  : (edit.version ? "Edit " : "New ") + edit.kind.toLowerCase()}
+              </h2>
+              {!linkOnly && edit.client && (
+                <label>
+                  Client
+                  <select
+                    disabled={!!edit.version}
+                    value={edit.client}
+                    onChange={(e) => open({ ...edit, client: e.target.value })}
+                  >
+                    {clients.map((c) => (
+                      <option key={c.id} value={c.id}>
+                        {c.data.name}
+                      </option>
+                    ))}
+                  </select>
                 </label>
-              ))}
-            {edit.kind === "Content" && (!edit.version || linkOnly) && (
-              <>
-                {!linkOnly && (
-                  <label>
-                    Media and thumbnail
-                    <input
-                      type="file"
-                      multiple
-                      accept="image/png,image/jpeg,image/webp,video/mp4,video/webm,video/quicktime"
-                      onChange={(e) => attach(Array.from(e.target.files || []))}
-                    />
+              )}
+              {!linkOnly &&
+                forms[edit.kind].split(" ").map((k) => (
+                  <label key={k}>
+                    {label(k)}
+                    {k === "pinned" ? (
+                      <input
+                        type="checkbox"
+                        checked={!!d[k]}
+                        onChange={(e) => change(k, e.target.checked)}
+                      />
+                    ) : choices[k] ? (
+                      <select
+                        required={!["Task", "Note"].includes(edit.kind)}
+                        value={d[k] || ""}
+                        onChange={(e) => change(k, e.target.value || undefined)}
+                      >
+                        <option value="">Choose…</option>
+                        {rows
+                          .filter(
+                            (r) =>
+                              r.kind === choices[k] &&
+                              (!r.client || r.client === edit.client) &&
+                              (!r.data.archived || r.id === d[k]),
+                          )
+                          .sort((a, b) => a.data.position - b.data.position)
+                          .map((r) => (
+                            <option key={r.id} value={r.id}>
+                              {r.data.name}
+                            </option>
+                          ))}
+                      </select>
+                    ) : k === "logo" ? (
+                      <input
+                        type="file"
+                        accept="image/jpeg,image/png,image/webp"
+                        onChange={(e) => {
+                          const f = e.target.files?.[0];
+                          if (!f) return;
+                          if (f.size > 280000) return err("Logo too large");
+                          const reader = new FileReader();
+                          reader.onload = () => change(k, reader.result);
+                          reader.readAsDataURL(f);
+                        }}
+                      />
+                    ) : options[k] ? (
+                      <select
+                        required
+                        disabled={k === "category" && !!edit.version}
+                        value={d[k] || ""}
+                        onChange={(e) => change(k, e.target.value)}
+                      >
+                        <option value="">Choose…</option>
+                        {options[k].map((o) => (
+                          <option key={o}>{o}</option>
+                        ))}
+                      </select>
+                    ) : [
+                        "description",
+                        "guidelines",
+                        "caption",
+                        "feedback",
+                        "body",
+                      ].includes(k) ? (
+                      <textarea
+                        value={d[k] || ""}
+                        onChange={(e) => change(k, e.target.value)}
+                      />
+                    ) : (
+                      <input
+                        required={["name", "position"].includes(k)}
+                        type={
+                          k === "month"
+                            ? "month"
+                            : [
+                                  "day",
+                                  "start",
+                                  "end",
+                                  "renewal",
+                                  "due",
+                                ].includes(k)
+                              ? "date"
+                              : k === "actual" && d.actual?.length === 10
+                                ? "date"
+                                : ["planned", "actual", "completed"].includes(k)
+                                  ? "datetime-local"
+                                  : [
+                                        "views",
+                                        "likes",
+                                        "reach",
+                                        "shares",
+                                        "amount",
+                                        "budget",
+                                        "quantity",
+                                        "position",
+                                        "lead",
+                                      ].includes(k)
+                                    ? "number"
+                                    : k === "website"
+                                      ? "url"
+                                      : ["email", "color"].includes(k)
+                                        ? k
+                                        : "text"
+                        }
+                        value={d[k] ?? (k === "color" ? "#4058da" : "")}
+                        onChange={(e) =>
+                          change(
+                            k,
+                            e.target.type === "number"
+                              ? e.target.valueAsNumber
+                              : e.target.value,
+                          )
+                        }
+                      />
+                    )}
                   </label>
-                )}
-                <Links links={links} set={setLinks} />
-              </>
-            )}
-            {notice}
-            <section>
-              <button
-                type="button"
-                onClick={() => {
-                  if (!busy) open(null);
-                  err("");
-                }}
-              >
-                Cancel
-              </button>
-              <button disabled={busy} className="primary">
-                {busy ? "Saving…" : "Save"}
-              </button>
-            </section>
-          </form>
+                ))}
+              {edit.kind === "Content" && (!edit.version || linkOnly) && (
+                <>
+                  {!linkOnly && (
+                    <label>
+                      Media and thumbnail
+                      <input
+                        type="file"
+                        multiple
+                        accept="image/png,image/jpeg,image/webp,video/mp4,video/webm,video/quicktime"
+                        onChange={(e) =>
+                          attach(Array.from(e.target.files || []))
+                        }
+                      />
+                    </label>
+                  )}
+                  <Links links={links} set={setLinks} />
+                </>
+              )}
+              {notice}
+              <section>
+                <button
+                  type="button"
+                  onClick={() => {
+                    if (!busy) open(null);
+                    err("");
+                  }}
+                >
+                  Cancel
+                </button>
+                <button disabled={busy} className="primary">
+                  {busy ? "Saving…" : "Save"}
+                </button>
+              </section>
+            </form>
+          )}
         </dialog>
       )}
     </div>

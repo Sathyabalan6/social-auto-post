@@ -265,7 +265,10 @@ export function Reports({ api, rows, scope, files, events }: Props) {
             </p>
           ))}
           {billing && (
-            <h2>Current outstanding · {amount(report.outstanding)}</h2>
+            <>
+              <h2>Received in period · {amount(report.received)}</h2>
+              <h2>Current outstanding · {amount(report.outstanding)}</h2>
+            </>
           )}
           <h2>Recent deliveries</h2>
           <div className="grid">

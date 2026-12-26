@@ -1,17 +1,10 @@
 import React from "react";
+import { Account } from "./Payments";
 import { today } from "./Agenda";
 import type { Row, Data } from "./main";
 export const sections: Record<string, string[]> = {
   Dashboard: ["Dashboard"],
-  Clients: [
-    "Client",
-    "Timeline",
-    "Contract",
-    "Target",
-    "Campaign",
-    "Billing",
-    "Payment",
-  ],
+  Clients: ["Client", "Timeline", "Contract", "Target", "Campaign", "Billing"],
   Calendar: ["Calendar", "Festival"],
   Content: ["Content", "Publication"],
   Media: ["Media"],
@@ -304,15 +297,7 @@ export function Workspace({
             <button onClick={() => go("Target")}>Manage targets</button>
           </article>
           <article>
-            <h2>Account</h2>
-            {(summary.bills || [])
-              .filter((b: Data) => b.client === client.id)
-              .map((b: Data) => (
-                <p key={b.id}>
-                  {b.data.name} · {b.data.currency}{" "}
-                  {(b.balance / 100).toFixed(2)} due
-                </p>
-              ))}
+            <Account rows={rows} client={client.id} />
             <button onClick={() => go("Contract")}>Contracts</button>{" "}
             <button onClick={() => go("Billing")}>Billing</button>
           </article>

@@ -1,3 +1,4 @@
+import { money, currencyOf } from "./Payments";
 import React, { useState, useEffect, useRef } from "react";
 import type { Row, Data } from "./main";
 type Details = {
@@ -104,11 +105,25 @@ export function Detail({ row, rows, files, close, edit, move, link }: Details) {
         )
         .map(([k, v]) => (
           <div key={k}>
-            <h4>{k[0].toUpperCase() + k.slice(1)}</h4>
+            <h4>
+              {k === "day" && row.kind === "Payment"
+                ? "Date received"
+                : k === "bill"
+                  ? "Applied to"
+                  : k[0].toUpperCase() + k.slice(1)}
+            </h4>
             <p>
-              {["workflow", "campaign", "content", "source", "bill"].includes(k)
-                ? rows.find((r) => r.id === v)?.data.name || "Unavailable"
-                : String(v)}
+              {k === "amount"
+                ? money(v, currencyOf(row, rows))
+                : [
+                      "workflow",
+                      "campaign",
+                      "content",
+                      "source",
+                      "bill",
+                    ].includes(k)
+                  ? rows.find((r) => r.id === v)?.data.name || "Unavailable"
+                  : String(v)}
             </p>
             {["caption", "hashtags"].includes(k) && (
               <button

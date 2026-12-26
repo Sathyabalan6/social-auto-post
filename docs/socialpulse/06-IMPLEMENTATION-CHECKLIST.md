@@ -124,3 +124,8 @@ Status: **in progress**. This is the master backlog and definition of done, not 
 - [x] P8-04 Grouped client timeline, optional history, preview gallery and missing-media indicators.
 - [x] P8-05 Daily dashboard, monthly targets, client activity and report improvements.
 - [x] P8-06 Desktop/mobile regression checks, build, privacy and data preservation verification.
+
+## Payment tracker follow-up
+- [x] Record a standalone receipt with client, date, method, rupee amount and purpose.
+- [x] Optionally schedule the next payment and apply partial or full receipts against open balances.
+- [x] Verify inline errors, currency conversion, linked payments, reload and client isolation.
