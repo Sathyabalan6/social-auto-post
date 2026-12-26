@@ -64,7 +64,8 @@ const tabs = [
 ];
 const forms: Record<string, string> = {
   Note: "name type day body pinned content",
-  Metric: "name content platform day provenance views reach likes shares",
+  Metric:
+    "name content platform day provenance views reach likes shares impressions replies reposts",
   Contract: "name services start end renewal description lead",
   Target: "name type month quantity lead",
   Campaign:
@@ -1282,7 +1283,10 @@ function App() {
         ) : page === "Analytics" ? (
           <Reports {...{ api, rows, scope, files, events, load }} />
         ) : page === "Import" ? (
-          <Importer {...{ api, rows, scope, files, events, load }} />
+          <Importer
+            blocked={!online || !!pending.length || !!conflict}
+            {...{ api, rows, scope, files, events, load }}
+          />
         ) : ["Timeline", "Calendar"].includes(page) ? (
           <Agenda
             key={page + scope}
@@ -2271,6 +2275,9 @@ function App() {
                                                 "likes",
                                                 "reach",
                                                 "shares",
+                                                "impressions",
+                                                "replies",
+                                                "reposts",
                                                 "amount",
                                                 "budget",
                                                 "quantity",

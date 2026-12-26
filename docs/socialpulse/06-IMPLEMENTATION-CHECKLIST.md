@@ -185,3 +185,8 @@ Status: **in progress**. This is the master backlog and definition of done, not 
 ## Phase 13 · Connect client work, renewals and payment history
 - [x] Add balance and next-work summaries, contact shortcuts, campaign-linked creative and task lists, expired status, renewal copies and reminder previews.
 - [x] Add payment notes, month view, copy, duplicate confirmation and reversible proof removal. Six targeted checks passed across the phase.
+
+## Phase 14 · Verified backups, restore rehearsals and report detail
+- [x] Separate records import and export from full snapshots and verify recovery in a new folder
+- [x] Show report periods, underlying rows, empty months and metric comparisons
+- [x] Preview import rows and expand file capacity within a 500-record limit

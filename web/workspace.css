@@ -863,3 +863,29 @@ dialog.taskEditor {
 .postLine[data-outcome="Removed"] {
   opacity: 0.72;
 }
+
+.importPreview {
+  overflow: auto;
+  max-height: 300px;
+}
+.importPreview table {
+  width: 100%;
+  text-align: left;
+}
+.importPreview :is(td, th) {
+  padding: 8px;
+  border-bottom: 1px solid var(--line);
+}
+.periodLabel {
+  display: block;
+  margin-top: 4px;
+}
+.backupPanel {
+  margin-bottom: 24px;
+  overflow-wrap: anywhere;
+}
+@media print {
+  .report .controls {
+    display: none;
+  }
+}

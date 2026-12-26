@@ -108,13 +108,17 @@ module.exports = function (app, root = home, calendar) {
     );
     res.json({});
   });
+  require("./backups")(app, root);
   require("./assets")(app, db, root);
   app.use("/api", (e, req, res, next) => {
     if (!e.status && e.name !== "ZodError") console.error(e.code || e.name);
     res.status(e.status || (e.name === "ZodError" ? 400 : 500)).json({
-      error: e.public
-        ? e.message
-        : e.issues?.[0]?.message || "Could not process request",
+      error:
+        e.status === 413
+          ? "File or batch too large. Split the records into smaller imports."
+          : e.public
+            ? e.message
+            : e.issues?.[0]?.message || "Could not process request",
     });
   });
 };

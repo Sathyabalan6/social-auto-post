@@ -151,3 +151,20 @@ test("direct publication duplicate guard", async (t) => {
     400,
   );
 });
+
+test("verified snapshot and rehearsal never replace live data", async (t) => {
+  const { call, save } = await require("./helper")(t);
+  const original = await save("Client", { name: "Keep" });
+  const first = await call("backups", { action: "create" });
+  const other = await save("Client", { name: "After" });
+  const rehearsal = await call("backups", { action: "rehearse" });
+  assert.notEqual(first.destination, rehearsal.destination);
+  const copy = new (require("node:sqlite").DatabaseSync)(
+    require("node:path").join(rehearsal.destination, "workspace.sqlite"),
+    { readOnly: true },
+  );
+  assert.ok(copy.prepare("select id from records where id=?").get(original.id));
+  assert.ok(!copy.prepare("select id from records where id=?").get(other.id));
+  copy.close();
+  assert.ok((await call("records")).some((r) => r.id === other.id));
+});

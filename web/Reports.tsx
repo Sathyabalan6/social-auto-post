@@ -1,9 +1,12 @@
 import { overdue } from "./taskDisplay";
+import { Backups } from "./Backups";
+import { coverFile } from "./media";
 import React, { useState, useEffect } from "react";
 import { today } from "./Agenda";
 import Papa from "papaparse";
 type R = Record<string, any>;
 type Props = {
+  blocked?: boolean;
   api: (p: string, b?: R) => Promise<any>;
   rows: R[];
   scope: string;
@@ -59,9 +62,38 @@ export function Reports({ api, rows, scope, files, events }: Props) {
   }, [from, to, type, scope, rows]);
   const name = (id: string) => rows.find((r) => r.id === id)?.data.name;
   const delivered: R[] = report?.delivered || [];
-  const months = Array.from(
-    new Set(delivered.map((r) => r.delivered.slice(0, 7))),
-  ).sort();
+  const months: string[] = [];
+  if (report) {
+    let start = Date.parse(from.slice(0, 7) + "-01");
+    while (start <= Date.parse(to) && months.length < 120) {
+      const date = new Date(start);
+      months.push(date.toISOString().slice(0, 7));
+      start = date.setUTCMonth(date.getUTCMonth() + 1);
+    }
+  }
+  const late = events.filter(
+    (e) =>
+      overdue(e, today()) &&
+      (!scope || scope === e.client) &&
+      (!type || type.toLowerCase() === String(e.type).toLowerCase()),
+  );
+  const details: Record<string, R[]> = report
+    ? {
+        "Active clients": report.clients,
+        Planned: report.planned,
+        Delivered: delivered,
+        "Platform publications": report.publications,
+        "Pending approval now": report.pending,
+        "Overdue now": late,
+        "Active campaigns": report.active,
+        "Campaign budgets": report.active,
+      }
+    : {};
+  useEffect(() => {
+    filter("");
+    include(false);
+  }, [scope]);
+
   const trends = (quarter: boolean) =>
     Array.from(
       new Set(
@@ -109,7 +141,14 @@ export function Reports({ api, rows, scope, files, events }: Props) {
           <option value="">All creative types</option>
           {Array.from(
             new Set(
-              rows.filter((r) => r.kind === "Content").map((r) => r.data.type),
+              rows
+                .filter(
+                  (r) =>
+                    r.kind === "Content" &&
+                    !r.data.archived &&
+                    (!scope || r.client === scope),
+                )
+                .map((r) => r.data.type),
             ),
           ).map((s) => (
             <option key={s}>{s}</option>
@@ -131,6 +170,10 @@ export function Reports({ api, rows, scope, files, events }: Props) {
           Print / Save PDF
         </button>
       </section>
+      <p className="controls">
+        Print preview · {name(scope) || "All clients"} · {from} – {to} · Billing{" "}
+        {billing ? "included" : "excluded"}
+      </p>
       <details className="controls">
         <summary>Arrange report cards</summary>
         {order.map((key, i) => (
@@ -179,12 +222,7 @@ export function Reports({ api, rows, scope, files, events }: Props) {
               Delivered: delivered.length,
               "Platform publications": report.publications.length,
               "Pending approval now": report.pending.length,
-              "Overdue now": events.filter(
-                (e) =>
-                  overdue(e, today()) &&
-                  (!scope || scope === e.client) &&
-                  (!type || type === e.type),
-              ).length,
+              "Overdue now": late.length,
               "Active campaigns": report.active.length,
               "Campaign budgets": amount(report.budgets),
             })
@@ -193,7 +231,23 @@ export function Reports({ api, rows, scope, files, events }: Props) {
               .map(([k, v]) => (
                 <article key={k}>
                   <small>{k}</small>
+                  <small className="periodLabel">
+                    {k.endsWith("now") || k === "Active clients"
+                      ? "As of today"
+                      : "Selected period"}
+                  </small>
                   <h2>{v}</h2>
+                  {details[k]?.length > 0 && (
+                    <details className="controls">
+                      <summary>View records</summary>
+                      {details[k].map((r) => (
+                        <p key={r.id}>
+                          {r.data?.name || r.title} ·{" "}
+                          {name(r.client) || r.label || r.kind}
+                        </p>
+                      ))}
+                    </details>
+                  )}
                 </article>
               ))}
           </div>
@@ -235,27 +289,53 @@ export function Reports({ api, rows, scope, files, events }: Props) {
               </p>
             ))}
           <h2>Delivery trends</h2>
+          {months.length === 120 && <small>Showing the first 120 months</small>}
           {trends(false)}
           {trends(true)}
           <h2>Performance snapshots</h2>
           {report.metrics.length === 0 && <p>No measurements</p>}
-          {report.metrics.map(({ id, data: d }: R) => (
-            <p key={id}>
-              {d.day} · {name(d.content)} · {d.platform} · {d.provenance}
-              <br />
-              {[
-                "views",
-                "reach",
-                "likes",
-                "shares",
-                "impressions",
-                "reposts",
-                "replies",
-              ]
-                .map((k) => k + " " + (d[k] ?? "N/A"))
-                .join(" · ")}
-            </p>
-          ))}
+          {report.metrics.map(({ id, client, data: d }: R) => {
+            const previous = rows
+              .filter(
+                (r) =>
+                  r.kind === "Metric" &&
+                  r.client === client &&
+                  !r.data.archived &&
+                  r.data.content === d.content &&
+                  r.data.platform === d.platform &&
+                  r.data.day < d.day,
+              )
+              .sort((a, b) => b.data.day.localeCompare(a.data.day))[0]?.data;
+            return (
+              <p key={id}>
+                {d.day} · {name(d.content)} · {d.platform} · {d.provenance}
+                <br />
+                {[
+                  "views",
+                  "reach",
+                  "likes",
+                  "shares",
+                  "impressions",
+                  "reposts",
+                  "replies",
+                ]
+                  .map(
+                    (k) =>
+                      k +
+                      " " +
+                      (d[k] ?? "N/A") +
+                      (previous?.[k] != null && d[k] != null
+                        ? " (" +
+                          (d[k] > previous[k] ? "+" : "") +
+                          (d[k] - previous[k]) +
+                          ")"
+                        : ""),
+                  )
+                  .join(" · ")}
+                {previous && <small> Changes from {previous.day}</small>}
+              </p>
+            );
+          })}
           <h2>Contract renewals</h2>
           {report.renewals.map((r: R) => (
             <p key={r.id}>
@@ -274,9 +354,7 @@ export function Reports({ api, rows, scope, files, events }: Props) {
               .sort((a, b) => b.delivered.localeCompare(a.delivered))
               .slice(0, 6)
               .map((r) => {
-                const f = files.find(
-                  (f) => f.record === r.id && f.mime !== "application/pdf",
-                );
+                const f = coverFile(files, r);
                 return (
                   <article key={r.id}>
                     {f && (
@@ -295,7 +373,7 @@ export function Reports({ api, rows, scope, files, events }: Props) {
     </>
   );
 }
-export function Importer({ api, rows, load }: Props) {
+export function Importer({ api, rows, load, blocked }: Props) {
   const [items, preview] = useState<R[]>([]),
     [error, err] = useState("");
   async function check(file?: File) {
@@ -303,7 +381,10 @@ export function Importer({ api, rows, load }: Props) {
     err("");
     if (!file) return;
     try {
-      if (file.size > 1000000) throw Error("Maximum import size 1 MB");
+      if (file.size > 6 * 1024 * 1024)
+        throw Error(
+          "Maximum import size 6 MB. Split the file into smaller batches.",
+        );
       let batch: R[];
       if (file.name.endsWith(".json"))
         batch = JSON.parse(await file.text()).map((r: R) => ({
@@ -329,7 +410,15 @@ export function Importer({ api, rows, load }: Props) {
             day: day instanceof Date ? day.toISOString().slice(0, 10) : day,
             provenance,
           };
-          for (const k of ["views", "reach", "likes", "shares"]) {
+          for (const k of [
+            "views",
+            "reach",
+            "likes",
+            "shares",
+            "impressions",
+            "replies",
+            "reposts",
+          ]) {
             const raw = String(entry[k] ?? "").trim();
             if (
               raw &&
@@ -354,6 +443,10 @@ export function Importer({ api, rows, load }: Props) {
           };
         });
       }
+      if (batch.length > 500 || !batch.length)
+        throw Error("Choose 1–500 new records per batch.");
+      if (new Blob([JSON.stringify(batch)]).size > 6.9 * 1024 * 1024)
+        throw Error("Expanded data exceeds the batch limit. Split the file.");
       const res = await api("import", { items: batch });
       if (res.errors.length)
         throw Error(
@@ -368,7 +461,8 @@ export function Importer({ api, rows, load }: Props) {
   }
   return (
     <article>
-      <h2>Import or export records</h2>
+      <Backups api={api} blocked={!!blocked} />
+      <h2>Export records</h2>
       <button
         onClick={() => {
           const a = document.createElement("a");
@@ -382,6 +476,8 @@ export function Importer({ api, rows, load }: Props) {
       >
         Export all private records (JSON)
       </button>
+      <h2>Import new records</h2>
+      <p>6 MB · 500 records per batch. Existing IDs are never overwritten.</p>
       <p>
         Records only. This export excludes media, receipts and history. It
         cannot restore a workspace. Import adds new records only. New JSON
@@ -389,7 +485,7 @@ export function Importer({ api, rows, load }: Props) {
         export. Columns
       </p>
       <code>
-        client,content,platform,day,provenance,views,reach,likes,shares
+        client,content,platform,day,provenance,views,reach,likes,shares,impressions,replies,reposts
       </code>
       <input
         type="file"
@@ -399,14 +495,60 @@ export function Importer({ api, rows, load }: Props) {
       {error && <p role="alert">{error}</p>}
       {items.length > 0 && (
         <>
-          <pre style={{ overflow: "auto", maxHeight: 300 }}>
-            {JSON.stringify(items, null, 2)}
-          </pre>
+          <h3>{items.length} valid · 0 invalid</h3>
+          <div className="importPreview">
+            <table>
+              <thead>
+                <tr>
+                  <th>Row</th>
+                  <th>Kind</th>
+                  <th>Name</th>
+                  <th>Client</th>
+                </tr>
+              </thead>
+              <tbody>
+                {items.map((r, i) => (
+                  <tr key={r.id}>
+                    <td>{i + 1}</td>
+                    <td>{r.kind}</td>
+                    <td>
+                      {r.data.name}
+                      {r.kind === "Metric" && (
+                        <small>
+                          {[
+                            "views",
+                            "reach",
+                            "likes",
+                            "shares",
+                            "impressions",
+                            "reposts",
+                            "replies",
+                          ]
+                            .map((k) => k + " " + (r.data[k] ?? "N/A"))
+                            .join(" · ")}
+                        </small>
+                      )}
+                    </td>
+                    <td>
+                      {rows.find((c) => c.id === r.client)?.data.name ||
+                        r.client ||
+                        "—"}
+                    </td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
           <button
             onClick={async () => {
               try {
                 const r = await api("import", { items, commit: true });
-                if (!r.applied) throw Error(JSON.stringify(r.errors));
+                if (!r.applied)
+                  throw Error(
+                    r.errors
+                      .map((e: R) => "Row " + e.row + " · " + e.message)
+                      .join("\n"),
+                  );
                 preview([]);
                 await load();
               } catch (e) {
