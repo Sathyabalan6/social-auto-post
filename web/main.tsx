@@ -66,7 +66,7 @@ const forms: Record<string, string> = {
     "name type description caption hashtags contributors platforms planned workflow approval feedback lead",
   Publication: "name content platform outcome actual url",
   Client:
-    "name industry description contact email phone website handles color colors fonts guidelines services logo",
+    "name industry description contact email phone website handles color colors fonts guidelines services logo landscapeLogo",
   Workflow: "name category position",
 };
 const options: Record<string, string[]> = {
@@ -86,7 +86,8 @@ const labels: Record<string, string> = {
   lead: "Remind minutes before (default 30)",
   body: "Notes · # heading, - list, [ ] task, [x] done",
   position: "Display order",
-  logo: "Logo · PNG, JPEG or WebP up to 280 KB",
+  landscapeLogo: "Landscape logo · PNG, JPEG or WebP up to 280 KB",
+  logo: "Standard logo · PNG, JPEG or WebP up to 280 KB",
 };
 const label = (s: string) =>
   labels[s] ||
@@ -486,7 +487,7 @@ function App() {
           r.client === scope ||
           r.id === scope) &&
         !!r.data.archived === arch &&
-        JSON.stringify({ ...r.data, logo: undefined })
+        JSON.stringify({ ...r.data, logo: undefined, landscapeLogo: undefined })
           .toLowerCase()
           .includes(q.toLowerCase()),
     )
@@ -690,7 +691,11 @@ function App() {
           .filter(
             (r) =>
               action &&
-              (JSON.stringify({ ...r.data, logo: undefined })
+              (JSON.stringify({
+                ...r.data,
+                logo: undefined,
+                landscapeLogo: undefined,
+              })
                 .toLowerCase()
                 .includes(action.toLowerCase()) ||
                 files.some(
@@ -817,7 +822,11 @@ function App() {
             {rows
               .filter(
                 (r) =>
-                  JSON.stringify({ ...r.data, logo: undefined })
+                  JSON.stringify({
+                    ...r.data,
+                    logo: undefined,
+                    landscapeLogo: undefined,
+                  })
                     .toLowerCase()
                     .includes(q.toLowerCase()) ||
                   files.some(
@@ -1177,7 +1186,13 @@ function App() {
                     Object.entries(r.data)
                       .filter(
                         ([k, v]) =>
-                          !["logo", "color", "name", "archived"].includes(k) &&
+                          ![
+                            "logo",
+                            "landscapeLogo",
+                            "color",
+                            "name",
+                            "archived",
+                          ].includes(k) &&
                           v !== "" &&
                           v != null,
                       )
@@ -1481,19 +1496,55 @@ function App() {
                               </option>
                             ))}
                         </select>
-                      ) : k === "logo" ? (
-                        <input
-                          type="file"
-                          accept="image/jpeg,image/png,image/webp"
-                          onChange={(e) => {
-                            const f = e.target.files?.[0];
-                            if (!f) return;
-                            if (f.size > 280000) return err("Logo too large");
-                            const reader = new FileReader();
-                            reader.onload = () => change(k, reader.result);
-                            reader.readAsDataURL(f);
-                          }}
-                        />
+                      ) : k === "logo" || k === "landscapeLogo" ? (
+                        <>
+                          {d[k] && (
+                            <img className="brandPreview" src={d[k]} alt="" />
+                          )}
+                          <input
+                            type="file"
+                            disabled={busy}
+                            accept="image/jpeg,image/png,image/webp"
+                            onChange={(e) => {
+                              const f = e.target.files?.[0];
+                              if (!f) return;
+
+                              e.target.value = "";
+                              if (
+                                f.size > 280000 ||
+                                ![
+                                  "image/png",
+                                  "image/jpeg",
+                                  "image/webp",
+                                ].includes(f.type)
+                              )
+                                return err(
+                                  "Choose a PNG, JPEG or WebP logo up to 280 KB.",
+                                );
+                              err("");
+                              saving(true);
+                              const reader = new FileReader();
+                              reader.onload = () =>
+                                open((current) =>
+                                  current && current.id === edit.id
+                                    ? {
+                                        ...current,
+                                        data: {
+                                          ...current.data,
+                                          [k]: reader.result,
+                                        },
+                                      }
+                                    : current,
+                                );
+                              reader.onerror = () =>
+                                err(
+                                  "Could not read this logo. Choose another file.",
+                                );
+                              reader.onloadend = () => saving(false);
+                              reader.readAsDataURL(f);
+                            }}
+                          />
+                        </>
                       ) : options[k] ? (
                         <select
                           required

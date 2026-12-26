@@ -16,6 +16,11 @@ const optionalTime = z
   .union([z.literal(""), z.iso.datetime({ local: true })])
   .optional();
 const lead = z.int().min(0).max(525600).optional();
+const clientLogo = z
+  .string()
+  .max(400000)
+  .regex(/^data:image\/(png|jpeg|webp);base64,[a-zA-Z0-9+/=]+$/)
+  .optional();
 const money = z.int().min(0).max(1000000000000),
   currency = z.string().regex(/^[A-Z]{3}$/),
   period = { start: z.iso.date(), end: z.iso.date() };
@@ -151,11 +156,8 @@ const schemas = {
       .optional(),
     email: z.union([z.literal(""), z.email()]).optional(),
     website: z.union([z.literal(""), z.httpUrl()]).optional(),
-    logo: z
-      .string()
-      .max(400000)
-      .regex(/^data:image\/(png|jpeg|webp);base64,[a-zA-Z0-9+/=]+$/)
-      .optional(),
+    logo: clientLogo,
+    landscapeLogo: clientLogo,
   }),
   Workflow: z.strictObject({
     ...common,

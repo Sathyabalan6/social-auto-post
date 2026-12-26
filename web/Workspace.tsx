@@ -244,6 +244,21 @@ export function Workspace({
         <div>
           <article>
             <h2>Client details</h2>
+            {["logo", "landscapeLogo"].map(
+              (key) =>
+                d[key] && (
+                  <p key={key}>
+                    <small>
+                      {key === "logo" ? "Standard logo" : "Landscape logo"}
+                    </small>
+                    <img
+                      className="brandPreview"
+                      src={d[key]}
+                      alt={key === "logo" ? "Standard logo" : "Landscape logo"}
+                    />
+                  </p>
+                ),
+            )}
             {[
               "industry",
               "contact",

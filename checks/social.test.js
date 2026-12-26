@@ -3,7 +3,13 @@ const assert = require("node:assert/strict");
 test("client social profiles preserve existing links and additional accounts", async (t) => {
   const { base, save } = await require("./helper")(t);
   const original = "https://www.instagram.com/acorn/";
-  const client = await save("Client", { name: "Acorn", handles: original });
+  const logo =
+    "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+aL9sAAAAASUVORK5CYII=";
+  const client = await save("Client", {
+    name: "Acorn",
+    handles: original,
+    logo,
+  });
   const browser = await require("playwright").chromium.launch({
     channel: "chrome",
   });
@@ -28,9 +34,29 @@ test("client social profiles preserve existing links and additional accounts", a
     .getByLabel("Instagram profile", { exact: true })
     .last()
     .fill("@second");
+  const wide = await page.evaluate(() => {
+    const canvas = document.createElement("canvas");
+    canvas.width = 300;
+    canvas.height = 80;
+    return canvas.toDataURL();
+  });
+  await page
+    .getByLabel(/Landscape logo/)
+    .setInputFiles({
+      name: "wide.png",
+      mimeType: "image/png",
+      buffer: Buffer.from(wide.split(",")[1], "base64"),
+    });
+  await page.locator("dialog .brandPreview").nth(1).waitFor();
   await click("Save");
   await page.getByText("@second").waitFor();
   await page.reload();
+  for (const [label, url] of [
+    ["Standard logo", logo],
+    ["Landscape logo", wide],
+  ]) {
+    assert.equal(await page.getByAltText(label).getAttribute("src"), url);
+  }
   await page.locator('a[href="' + original + '"]').waitFor();
   await page.locator('a[href="https://facebook.com/acorn"]').waitFor();
   await page.getByText("@acorn").waitFor();
