@@ -22,6 +22,8 @@ export const clientPages = [
   "Calendar",
   "Content",
   "Media",
+  "Task",
+  "Reminder",
   "Note",
   "Campaign",
   "Billing",

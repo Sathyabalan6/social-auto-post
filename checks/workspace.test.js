@@ -89,6 +89,9 @@ test(
     await page.getByLabel(/technical history/).check();
     assert.ok((await cards.count()) > 3);
     await nav("Calendar");
+    assert.equal(await page.getByLabel("Client scope").inputValue(), a);
+    assert.equal(await cards.count(), 3);
+    await page.getByLabel("Client scope").selectOption("");
     await triple.waitFor();
     assert.equal(await cards.count(), 4);
     await page.getByLabel("Start date").fill(day + "-15");

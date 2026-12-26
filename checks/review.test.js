@@ -38,6 +38,7 @@ test("client changes clear payment state, budgets round trip, malformed metrics 
   await form.locator("[name=amount]").fill("4000");
   await form.locator("[name=client]").selectOption(b);
   assert.equal(await form.locator("[name=amount]").inputValue(), "");
+  p.once("dialog", (d) => d.accept());
   await click("Cancel");
   await go("Campaign", a);
   await click("+ New campaign");
@@ -167,4 +168,41 @@ test("verified snapshot and rehearsal never replace live data", async (t) => {
   assert.ok(!copy.prepare("select id from records where id=?").get(other.id));
   copy.close();
   assert.ok((await call("records")).some((r) => r.id === other.id));
+});
+
+test("client navigation, scoped search, dirty cancel and mobile layout", async (t) => {
+  const { p, go, click, a, b, save, form } = await fixture(t);
+  await save(
+    "Note",
+    { name: "Beta memo", body: "Sample", day: "2026-12-16", type: "General" },
+    b,
+  );
+  await go("Client", a);
+  await p.locator("aside nav").getByText("Calendar").click();
+  await p.waitForURL("**/#" + a + "/Calendar");
+  await p.locator("#search").fill("Beta memo");
+  await p.getByText("No matching records").waitFor();
+  await click("Search everywhere");
+  await p
+    .locator(".recordSearch button")
+    .filter({ hasText: "Beta memo" })
+    .waitFor();
+  await click("Clear search");
+  await p.setViewportSize({ width: 375, height: 800 });
+  await p.getByLabel("Go to section").selectOption({ label: "Tasks & notes" });
+  await p.waitForURL("**/#" + a + "/Task");
+  await click("+ New task");
+  await form.getByLabel("Name", { exact: true }).fill("Keep draft");
+  p.once("dialog", (d) => d.dismiss());
+  await p.keyboard.press("Escape");
+  assert.equal(
+    await form.getByLabel("Name", { exact: true }).inputValue(),
+    "Keep draft",
+  );
+  p.once("dialog", (d) => d.accept());
+  await click("Cancel");
+  await form.waitFor({ state: "hidden" });
+  assert.ok(
+    await p.evaluate(() => document.documentElement.scrollWidth <= innerWidth),
+  );
 });

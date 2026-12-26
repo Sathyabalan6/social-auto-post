@@ -1,6 +1,6 @@
 # SocialPulse page-by-page review
 
-Reviewed build `e653e69`. This is a findings list. The boxes below are open work, not completed fixes.
+Reviewed build `e653e69`. The observations below describe that build. The six initial issues were addressed in Phases 9–15. See the [implementation checklist](06-IMPLEMENTATION-CHECKLIST.md) for delivered scope and verification. Other UX ideas remain suggestions.
 
 ## Scope and evidence
 
@@ -10,12 +10,12 @@ All 21 existing regression tests passed. The additional audit probes below found
 
 ## First fixes and acceptance checks
 
-- [ ] **P1 · Payment ownership.** Start Record received on client A's ₹4,000 due, then switch to B. A's amount and purpose remained after the bill link disappeared. Lock the client when starting from a bill, or reset all dependent values and attachments. Verify B cannot accidentally inherit A's proof, amount, purpose, currency or next-payment details. No incorrect payment was submitted during the test.
-- [ ] **P1 · Currency units.** A campaign budget stored as 20000 produced INR 200.00 in the report. Billing accepts 20000 as ₹20,000. Campaigns explicitly ask for minor units, but the mismatch invites a 100× entry error. Use rupees and a live preview in both forms. Verify 20000 and 0.50 round-trip correctly. Preserve existing stored amounts.
-- [ ] **P1 · Archive consistency.** With one live reel, three links and one archived creative with a published link, Overview displayed 1 creative, 2 published creatives and 4 posts. Reports showed 1 delivered and 3 posts. Define one active-content rule, retain history, and verify archive and restore across directory, profile, calendar and reports.
-- [ ] **P1 · Metrics integrity.** A CSV with nonnumeric views reached the import confirmation with views set to null. Reject the row with column and row number. Retain real zeros and intentional blanks. Never silently turn invalid measurements into missing ones.
-- [ ] **P1 · Deadlines.** The same sample showed 3 overdue on Dashboard and 2 in Reports. The overdue payment was absent from the report count. Decide which items belong in each total, label the categories and open the matching filtered list from each count.
-- [ ] **P1 · Recovery.** JSON export is a records extract. It omits files and receipts, includes seeded workflows, and can exceed the upload limit. Label it accordingly. Show full snapshot status separately and verify restoration only in a disposable workspace.
+- [x] **P1 · Payment ownership.** Start Record received on client A's ₹4,000 due, then switch to B. A's amount and purpose remained after the bill link disappeared. Lock the client when starting from a bill, or reset all dependent values and attachments. Verify B cannot accidentally inherit A's proof, amount, purpose, currency or next-payment details. No incorrect payment was submitted during the test.
+- [x] **P1 · Currency units.** A campaign budget stored as 20000 produced INR 200.00 in the report. Billing accepts 20000 as ₹20,000. Campaigns explicitly ask for minor units, but the mismatch invites a 100× entry error. Use rupees and a live preview in both forms. Verify 20000 and 0.50 round-trip correctly. Preserve existing stored amounts.
+- [x] **P1 · Archive consistency.** With one live reel, three links and one archived creative with a published link, Overview displayed 1 creative, 2 published creatives and 4 posts. Reports showed 1 delivered and 3 posts. Define one active-content rule, retain history, and verify archive and restore across directory, profile, calendar and reports.
+- [x] **P1 · Metrics integrity.** A CSV with nonnumeric views reached the import confirmation with views set to null. Reject the row with column and row number. Retain real zeros and intentional blanks. Never silently turn invalid measurements into missing ones.
+- [x] **P1 · Deadlines.** The same sample showed 3 overdue on Dashboard and 2 in Reports. The overdue payment was absent from the report count. Decide which items belong in each total, label the categories and open the matching filtered list from each count.
+- [x] **P1 · Recovery.** JSON export is a records extract. It omits files and receipts, includes seeded workflows, and can exceed the upload limit. Label it accordingly. Show full snapshot status separately and verify restoration only in a disposable workspace.
 
 ## Findings by page
 

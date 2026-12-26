@@ -146,6 +146,48 @@ function App() {
     [links, setLinks] = state<Entry[]>([]),
     [busy, saving] = state(false),
     [media, attach] = state<File[]>([]);
+  const dirty = useRef(false),
+    [everywhere, globalSearch] = state(false),
+    [keep, chooseSaved] = state<string[]>([]);
+  useEffect(() => {
+    globalSearch(false);
+  }, [scope, page]);
+  useEffect(() => {
+    chooseSaved([]);
+  }, [conflict?.op.op]);
+  useEffect(() => {
+    dirty.current = false;
+    if (!edit) return;
+    const previous = document.activeElement;
+    const warn = (e: BeforeUnloadEvent) => {
+      if (dirty.current) {
+        e.preventDefault();
+        e.returnValue = "";
+      }
+    };
+    window.addEventListener("beforeunload", warn);
+    return () => {
+      window.removeEventListener("beforeunload", warn);
+      if (previous instanceof HTMLElement && previous.isConnected)
+        previous.focus({ preventScroll: true });
+    };
+  }, [edit?.id]);
+  function cancelEditor() {
+    if (
+      !busy &&
+      (!dirty.current ||
+        confirm("Discard unsaved changes? Choose Cancel to keep editing."))
+    ) {
+      open(null);
+      err("");
+    }
+  }
+  function navigate(key: string) {
+    go(
+      sections[key][0],
+      ["Dashboard", "Clients", "Settings"].includes(key) ? "" : scope,
+    );
+  }
   const focused = rows.find((r) => r.id === detail);
   useEffect(() => {
     if (!edit) {
@@ -332,6 +374,18 @@ function App() {
     err("");
     if (kind === "Note")
       data = { day: today().slice(0, 10), type: "General", ...data };
+    if (kind === "Workflow")
+      data = {
+        position:
+          1 +
+          Math.max(
+            0,
+            ...rows
+              .filter((r) => r.kind === "Workflow")
+              .map((r) => r.data.position),
+          ),
+        ...data,
+      };
     if (kind === "Reminder") data = { type: "Reminder", ...data };
     if (
       kind === "Task" &&
@@ -820,7 +874,11 @@ function App() {
       </div>
     );
   }
-  const notice = error && <p role="alert">{error}</p>;
+  const notice = error && (
+    <p id="formError" role="alert">
+      {error}
+    </p>
+  );
   const brand = (
     <h2>
       <b>∿</b> SocialPulse
@@ -844,19 +902,14 @@ function App() {
     Object.keys(sections).find((k) => sections[k].includes(page)) || "Clients";
   const related = current ? clientPages : sections[section];
   const more = current
-    ? [
-        "Task",
-        "Reminder",
-        "Contract",
-        "Target",
-        "Publication",
-        "Metric",
-        "Festival",
-      ]
+    ? ["Contract", "Target", "Publication", "Metric", "Festival"]
     : [];
   const d = edit?.data || {};
   function change(k: string, v: any) {
-    if (edit) open({ ...edit, data: { ...d, [k]: v } });
+    if (edit) {
+      dirty.current = true;
+      open({ ...edit, data: { ...d, [k]: v } });
+    }
   }
   return (
     <div className={dark ? "shell night" : "shell"}>
@@ -866,7 +919,7 @@ function App() {
           className="mobileMenu"
           aria-label="Go to section"
           value={section}
-          onChange={(e) => go(sections[e.target.value][0], "")}
+          onChange={(e) => navigate(e.target.value)}
         >
           {Object.keys(sections).map((k) => (
             <option key={k}>{k}</option>
@@ -876,8 +929,8 @@ function App() {
           {Object.entries(sections).map(([key, group], i) => (
             <button
               key={key}
-              aria-current={current ? key === "Clients" : section === key}
-              onClick={() => go(group[0], "")}
+              aria-current={section === key}
+              onClick={() => navigate(key)}
             >
               <span className="symbol" aria-hidden="true">
                 {["⌂", "◉", "▦", "▤", "▧", "✓", "◫", "⚙"][i]}
@@ -982,7 +1035,9 @@ function App() {
           </select>
           <input
             id="search"
-            placeholder="Search all · Ctrl K"
+            aria-label="Search records"
+            placeholder={current ? "Search client" : "Search all · Ctrl K"}
+            type="search"
             value={q}
             onChange={(e) => search(e.target.value)}
           />
@@ -1012,11 +1067,66 @@ function App() {
         {conflict && (
           <article>
             <h2>Review pending edit</h2>
-            <p>Local {JSON.stringify(conflict.op.data)}</p>
-            <p>Server {JSON.stringify(conflict.server?.data)}</p>
+            <p>
+              {conflict.op.kind} · {conflict.op.data.name}
+            </p>
+            {Array.from(
+              new Set([
+                ...Object.keys(conflict.op.data),
+                ...Object.keys(conflict.server?.data || {}),
+              ]),
+            )
+              .filter(
+                (k) =>
+                  JSON.stringify(conflict.op.data[k]) !==
+                  JSON.stringify(conflict.server?.data[k]),
+              )
+              .map((k) => {
+                const render = (value: any) =>
+                  typeof value === "string" &&
+                  value.startsWith("data:image/") ? (
+                    <img width="96" src={value} alt={k} />
+                  ) : value == null ? (
+                    "Empty"
+                  ) : typeof value === "object" ? (
+                    JSON.stringify(value)
+                  ) : (
+                    String(value)
+                  );
+                return (
+                  <fieldset className="mergeField" key={k}>
+                    <legend>{label(k)}</legend>
+                    {[false, true]
+                      .filter((saved) => !saved || conflict.server)
+                      .map((saved) => (
+                        <label key={String(saved)}>
+                          <input
+                            type="radio"
+                            name={"merge-" + k}
+                            checked={keep.includes(k) === saved}
+                            onChange={() =>
+                              chooseSaved(
+                                saved
+                                  ? [...keep, k]
+                                  : keep.filter((f) => f !== k),
+                              )
+                            }
+                          />
+                          {saved ? "Saved" : "Local"}
+                          <span>
+                            {render(
+                              (saved ? conflict.server : conflict.op).data[k],
+                            )}
+                          </span>
+                        </label>
+                      ))}
+                  </fieldset>
+                );
+              })}
             <button
               onClick={async () => {
                 const local = await vault.read();
+                if (local.pending[0]?.op !== conflict.op.op) return load();
                 local.pending.shift();
                 await vault.write(local);
                 await load();
@@ -1028,21 +1138,46 @@ function App() {
               <button
                 onClick={async () => {
                   const local = await vault.read();
+                  if (local.pending[0]?.op !== conflict.op.op) return load();
+                  for (const k of keep) {
+                    if (k in conflict.server.data)
+                      local.pending[0].data[k] = conflict.server.data[k];
+                    else delete local.pending[0].data[k];
+                  }
                   local.pending[0].version = conflict.server.version;
                   local.pending[0].op = crypto.randomUUID();
                   await vault.write(local);
                   await load();
                 }}
               >
-                Apply local over this version
+                Save selected values
               </button>
             )}
           </article>
         )}
         {q && (
-          <article>
-            <small>Across all clients</small>
+          <article className="recordSearch">
+            <section>
+              <strong>
+                {current && !everywhere
+                  ? current.data.name
+                  : "Across all clients"}
+              </strong>
+              {current && (
+                <button onClick={() => globalSearch(!everywhere)}>
+                  {everywhere ? "Search this client" : "Search everywhere"}
+                </button>
+              )}
+              <button onClick={() => search("")}>Clear search</button>
+            </section>
             {rows
+              .filter(
+                (r) =>
+                  !current ||
+                  everywhere ||
+                  r.client === scope ||
+                  r.id === scope,
+              )
               .filter(
                 (r) =>
                   JSON.stringify({
@@ -1062,8 +1197,14 @@ function App() {
               .map((r) => (
                 <button key={r.id} onClick={() => view(r)}>
                   {r.kind} · {r.data.name}
+                  <small>
+                    {clients.find((c) => c.id === r.client)?.data.name ||
+                      (r.kind === "Task" ? "Personal" : "")}{" "}
+                    {r.data.archived ? "(archived)" : ""}
+                  </small>
                 </button>
               ))}
+            <p>No matching records</p>
           </article>
         )}
         {!edit && notice}
@@ -1847,6 +1988,19 @@ function App() {
                   <button
                     disabled={busy}
                     onClick={() =>
+                      (arch ||
+                        r.kind !== "Workflow" ||
+                        confirm(
+                          "Archive " +
+                            r.data.name +
+                            "? " +
+                            rows.filter(
+                              (x) =>
+                                x.kind === "Content" &&
+                                x.data.workflow === r.id,
+                            ).length +
+                            " creatives use this workflow.",
+                        )) &&
                       save({ ...r, data: { ...r.data, archived: !arch } })
                     }
                   >
@@ -1900,8 +2054,18 @@ function App() {
                 ? "taskEditor"
                 : undefined
           }
-          aria-labelledby={edit.kind === "Client" ? "editorTitle" : undefined}
-          onCancel={(e) => (busy ? e.preventDefault() : open(null))}
+          aria-labelledby={
+            !["Billing", "Payment"].includes(edit.kind)
+              ? "editorTitle"
+              : undefined
+          }
+          onChangeCapture={() => {
+            dirty.current = true;
+          }}
+          onCancel={(e) => {
+            e.preventDefault();
+            cancelEditor();
+          }}
         >
           {["Payment", "Billing"].includes(edit.kind) ? (
             <PaymentForm
@@ -1909,10 +2073,7 @@ function App() {
               row={edit}
               rows={rows}
               error={error}
-              cancel={() => {
-                open(null);
-                err("");
-              }}
+              cancel={cancelEditor}
               submit={savePayment}
             />
           ) : (
@@ -2238,6 +2399,7 @@ function App() {
                                 "body",
                               ].includes(k) ? (
                               <textarea
+                                required={edit.kind === "Note" && k === "body"}
                                 value={d[k] || ""}
                                 onChange={(e) => change(k, e.target.value)}
                               />
@@ -2249,7 +2411,29 @@ function App() {
                                     ? "creativeTypes"
                                     : undefined
                                 }
-                                required={["name", "position"].includes(k)}
+                                required={
+                                  [
+                                    "name",
+                                    "position",
+                                    "day",
+                                    "month",
+                                    "quantity",
+                                    "renewal",
+                                    "start",
+                                    "end",
+                                    "platform",
+                                    "objective",
+                                    "provenance",
+                                    "actual",
+                                  ].includes(k) ||
+                                  (k === "type" && edit.kind !== "Task") ||
+                                  (k === "planned" &&
+                                    edit.kind === "Reminder") ||
+                                  (k === "services" && edit.kind === "Contract")
+                                }
+                                aria-describedby={
+                                  error ? "formError" : undefined
+                                }
                                 type={
                                   k === "month"
                                     ? "month"
@@ -2459,15 +2643,22 @@ function App() {
                   </>
                 )}
               </div>
+              {edit.kind === "Workflow" &&
+                rows.some(
+                  (r) =>
+                    r.kind === "Workflow" &&
+                    r.id !== edit.id &&
+                    !r.data.archived &&
+                    r.data.position === Number(d.position),
+                ) && (
+                  <p role="status">
+                    Another stage uses this display order. Choose a different
+                    number for a distinct position.
+                  </p>
+                )}
               {notice}
               <section>
-                <button
-                  type="button"
-                  onClick={() => {
-                    if (!busy) open(null);
-                    err("");
-                  }}
-                >
+                <button type="button" onClick={cancelEditor}>
                   Cancel
                 </button>
                 <button disabled={busy} className="primary">

@@ -302,7 +302,8 @@ export function Reports({ api, rows, scope, files, events }: Props) {
                   r.client === client &&
                   !r.data.archived &&
                   r.data.content === d.content &&
-                  r.data.platform === d.platform &&
+                  r.data.platform?.toLowerCase() ===
+                    d.platform?.toLowerCase() &&
                   r.data.day < d.day,
               )
               .sort((a, b) => b.data.day.localeCompare(a.data.day))[0]?.data;
@@ -375,6 +376,7 @@ export function Reports({ api, rows, scope, files, events }: Props) {
 }
 export function Importer({ api, rows, load, blocked }: Props) {
   const [items, preview] = useState<R[]>([]),
+    [offset, setOffset] = useState(0),
     [error, err] = useState("");
   async function check(file?: File) {
     preview([]);
@@ -386,6 +388,8 @@ export function Importer({ api, rows, load, blocked }: Props) {
           "Maximum import size 6 MB. Split the file into smaller batches.",
         );
       let batch: R[];
+      const header = file.name.endsWith(".json") ? 0 : 1;
+      setOffset(header);
       if (file.name.endsWith(".json"))
         batch = JSON.parse(await file.text()).map((r: R) => ({
           ...r,
@@ -450,9 +454,14 @@ export function Importer({ api, rows, load, blocked }: Props) {
       const res = await api("import", { items: batch });
       if (res.errors.length)
         throw Error(
-          res.errors
-            .map((e: R) => "Row " + e.row + " · " + e.message)
-            .join("\n"),
+          batch.length -
+            res.errors.length +
+            " valid · " +
+            res.errors.length +
+            " invalid\n" +
+            res.errors
+              .map((e: R) => "Row " + (e.row + header) + " · " + e.message)
+              .join("\n"),
         );
       preview(batch);
     } catch (e) {
@@ -509,7 +518,7 @@ export function Importer({ api, rows, load, blocked }: Props) {
               <tbody>
                 {items.map((r, i) => (
                   <tr key={r.id}>
-                    <td>{i + 1}</td>
+                    <td>{i + 1 + offset}</td>
                     <td>{r.kind}</td>
                     <td>
                       {r.data.name}

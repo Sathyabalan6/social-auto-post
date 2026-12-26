@@ -190,3 +190,9 @@ Status: **in progress**. This is the master backlog and definition of done, not 
 - [x] Separate records import and export from full snapshots and verify recovery in a new folder
 - [x] Show report periods, underlying rows, empty months and metric comparisons
 - [x] Preview import rows and expand file capacity within a 500-record limit
+
+## Phase 15 · Preserve client context and protect edits
+- [x] Keep the selected client during everyday navigation, expose Tasks and Reminders, and separate client search from global search.
+- [x] Confirm discards in record editors, improve required fields and keyboard focus, and compare offline edits field by field.
+- [x] Suggest workflow display order, flag ties and show affected creative counts before archive.
+- [x] Build, formatting and all 27 tests passed. After local restart, health, records, change history, file metadata, removal state and all 12 backed-up files verified.

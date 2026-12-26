@@ -889,3 +889,82 @@ dialog.taskEditor {
     display: none;
   }
 }
+
+.recordSearch > button {
+  margin: 4px;
+  text-align: left;
+  max-width: 100%;
+  overflow-wrap: anywhere;
+}
+.recordSearch > button small {
+  display: block;
+}
+.recordSearch > button ~ p {
+  display: none;
+}
+.mergeField {
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  min-width: 0;
+  margin: 12px 0;
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(210px, 100%), 1fr));
+  gap: 10px;
+}
+.mergeField label {
+  padding: 12px;
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  cursor: pointer;
+}
+.mergeField label:has(:checked) {
+  border-color: var(--blue);
+  background: color-mix(in srgb, var(--blue) 9%, var(--panel));
+}
+.mergeField span {
+  display: block;
+  overflow-wrap: anywhere;
+}
+.shell :focus-visible {
+  outline: 3px solid #3955d8;
+  outline-offset: 2px;
+}
+.shell.night :focus-visible {
+  outline-color: #aebcff;
+}
+.shell.night a,
+.night [role="alert"] {
+  color: #bacaff;
+}
+.night [role="alert"] {
+  color: #ffadb5;
+}
+.fieldSlot :is(input, select):required {
+  border-inline-start: 3px solid var(--blue);
+}
+dialog [role="alert"] {
+  padding: 10px;
+  border-inline-start: 3px solid currentColor;
+  overflow-wrap: anywhere;
+}
+@media (max-width: 640px) {
+  .shell :is(button, select) {
+    min-height: 42px;
+  }
+  .shell main h1 {
+    font-size: 1.55rem;
+    overflow-wrap: anywhere;
+  }
+  dialog[open] {
+    max-height: 94dvh;
+    max-width: 96vw;
+  }
+  .shell .subnav {
+    scroll-padding-inline: 8px;
+  }
+  .shell input,
+  .shell textarea,
+  .shell select {
+    font-size: 16px;
+  }
+}
