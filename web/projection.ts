@@ -5,6 +5,7 @@ export function project(
   rows: Row[],
   files: Data[],
   history = false,
+  timeline = false,
 ) {
   const records = new Map(rows.map((r) => [r.id, r]));
   const result: Data[] = [],
@@ -15,6 +16,27 @@ export function project(
     const source = records.get(e.source);
     if (!source || source.data.archived) continue;
     if (["Created", "Uploaded"].includes(e.label) && !history) continue;
+    if (e.kind === "Task") {
+      const { planned, checklist, completed } = source.data;
+      if (
+        !timeline &&
+        e.label === "Completed" &&
+        planned?.slice(0, 10) === e.time.slice(0, 10)
+      )
+        continue;
+      result.push({
+        ...e,
+        status: completed ? "Completed" : "Open",
+        done: !!completed,
+        progress: checklist
+          ? checklist.filter((item: { done: boolean }) => item.done).length +
+            "/" +
+            checklist.length +
+            " completed"
+          : undefined,
+      });
+      continue;
+    }
     if (e.kind === "Publication" && e.label === source.data.outcome) {
       const work = records.get(source.data.content);
       if (!work || work.client !== source.client || work.data.archived)

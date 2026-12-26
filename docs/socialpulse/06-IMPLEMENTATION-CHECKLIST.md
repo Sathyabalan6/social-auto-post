@@ -152,9 +152,14 @@ Status: **in progress**. This is the master backlog and definition of done, not 
 - [x] Share direct checkbox updates and Mark all complete between task cards and details. Keep archived checklists read-only.
 - [x] Show saving, saved, queued and failed states. Verify rollback, reload, reopening and offline replay from a calendar popup in a temporary workspace. All 19 tests passed.
 
-### Review findings for later
-- [ ] Combine same-day planned and completed task events on the calendar while keeping timeline history.
-- [ ] Sort tasks by completion and planned date instead of workflow position.
-- [ ] Provide completion and reopening controls for ordinary tasks inside details.
-- [ ] Replace the disabled optional client selector on saved checklists with a clear ownership label.
-- [ ] Format task timestamps consistently and show checklist counts on calendar cards.
+### Task review fixes
+- [x] Combine same-day planned and completed task events on the calendar while keeping timeline history.
+- [x] Sort tasks by completion and planned date instead of workflow position.
+- [x] Provide completion and reopening controls for ordinary tasks inside details.
+- [x] Replace the disabled optional client selector on saved checklists with a clear ownership label.
+- [x] Format task timestamps consistently.
+- [x] Show checklist counts on calendar cards.
+
+### Payment history follow-up
+- [ ] Keep payment amounts and actions intact alongside long descriptions.
+- [ ] Attach and retrieve payment proof separately from creative media.

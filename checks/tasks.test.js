@@ -180,3 +180,58 @@ test(
     assert.ok((await read()).data.completed);
   },
 );
+test("task order, ownership, date display, completion and calendar projection", async (t) => {
+  const { base, save } = await require("./helper")(t);
+  const client = (await save("Client", { name: "Studio" })).id;
+  const day = new Date(Date.now() + 19800000).toISOString().slice(0, 10);
+  const task = (name, data) => save("Task", { name, ...data }, client);
+  await task("Closed", { planned: day + "T09:00", completed: day + "T11:00" });
+  await task("Undated", {});
+  await task("Future", { planned: "2099-01-01T12:15" });
+  await task("Overdue", { planned: "2020-12-28T12:15" });
+  await save("Task", {
+    name: "Equipment",
+    planned: day + "T12:15",
+    checklist: [
+      { text: "Lens", done: true },
+      { text: "Tripod", done: false },
+    ],
+  });
+  const browser = await require("playwright").chromium.launch({
+    channel: "chrome",
+  });
+  t.after(() => browser.close());
+  const page = await browser.newPage({ viewport: { width: 390, height: 820 } });
+  const click = (name) =>
+    page.getByRole("button", { name, exact: true }).first().click();
+  await page.goto(base + "/#" + client + "/Task");
+  await page.getByText("28 Dec 2020, 12:15 PM").waitFor();
+  assert.deepEqual(await page.locator(".recordTitle").allTextContents(), [
+    "Overdue",
+    "Future",
+    "Undated",
+    "Closed",
+  ]);
+  await click("Overdue");
+  const popup = page.getByRole("dialog", { name: "Record details" });
+  await popup.getByText("28 Dec 2020, 12:15 PM").waitFor();
+  await popup.getByRole("button", { name: "Complete", exact: true }).click();
+  await popup.getByRole("button", { name: "Reopen" }).click();
+  await popup.getByRole("button", { name: "Complete", exact: true }).waitFor();
+  await click("Edit task");
+  assert.match(await page.locator(".taskOwner").innerText(), /Studio/);
+  await click("Cancel");
+  await page.goto(base + "/#/Calendar");
+  const closed = page.locator(".event").filter({ hasText: "Closed" });
+  await closed.first().waitFor();
+  assert.equal(await closed.count(), 1);
+  const eq = page.locator(".event").filter({ hasText: "Equipment" });
+  await eq.getByText("1/2 completed").waitFor();
+  await eq.click();
+  await click("Edit task");
+  assert.match(await page.locator(".taskOwner").innerText(), /Personal/);
+  await click("Cancel");
+  await page.goto(base + "/#/Timeline");
+  await closed.nth(1).waitFor();
+  assert.equal(await closed.count(), 2);
+});

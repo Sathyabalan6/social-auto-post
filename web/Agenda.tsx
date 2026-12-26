@@ -1,3 +1,4 @@
+import { taskTime } from "./taskDisplay";
 import React, { useState } from "react";
 import { project } from "./projection";
 import type { Row } from "./main";
@@ -27,9 +28,13 @@ export function Agenda({
 }) {
   const [history, showHistory] = useState(false),
     [expanded, expand] = useState<string[]>([]);
-  const events = project(raw, rows, files, timeline && history).filter(
-    (e) => timeline || !e.detail || e.kind !== "Content",
-  );
+  const events = project(
+    raw,
+    rows,
+    files,
+    timeline && history,
+    timeline,
+  ).filter((e) => timeline || !e.detail || e.kind !== "Content");
   const [day, date] = useState(today().slice(0, 10)),
     [mode, set] = useState("Month"),
     [type, kind] = useState(""),
@@ -75,9 +80,11 @@ export function Agenda({
         <small>
           {[
             c?.data.name || (!e.client && e.kind === "Task" ? "Personal" : ""),
-            timeline
-              ? e.time.replace("T", " ")
-              : e.time.slice(11) || (e.label === "Festival" ? "All day" : ""),
+            e.kind === "Task"
+              ? taskTime(e.time, !timeline)
+              : timeline
+                ? e.time.replace("T", " ")
+                : e.time.slice(11) || (e.label === "Festival" ? "All day" : ""),
             e.platforms && e.type,
           ]
             .filter(Boolean)
@@ -85,6 +92,7 @@ export function Agenda({
         </small>
         <br />
         {e.label} · {e.title} {e.detail}
+        {e.progress && <small className="taskProgress">{e.progress}</small>}
         {e.platforms && (
           <span className="platforms">
             {e.platforms.map((p: string) => (

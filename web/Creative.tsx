@@ -1,8 +1,9 @@
+import { taskTime } from "./taskDisplay";
 import { money, currencyOf } from "./Payments";
 import React, { useState, useEffect, useRef } from "react";
 import type { Row, Data } from "./main";
 type Details = {
-  checklist: React.ReactNode;
+  taskActions: React.ReactNode;
   busy: boolean;
   row: Row;
   rows: Row[];
@@ -13,7 +14,7 @@ type Details = {
   link: (r: Row) => void;
 };
 export function Detail({
-  checklist,
+  taskActions,
   busy,
   row,
   rows,
@@ -110,7 +111,7 @@ export function Detail({
           ))}
         </>
       )}
-      {checklist}
+      {taskActions}
       {Object.entries(d)
         .filter(
           ([k, v]) =>
@@ -128,17 +129,19 @@ export function Detail({
                   : k[0].toUpperCase() + k.slice(1)}
             </h4>
             <p>
-              {k === "amount"
-                ? money(v, currencyOf(row, rows))
-                : [
-                      "workflow",
-                      "campaign",
-                      "content",
-                      "source",
-                      "bill",
-                    ].includes(k)
-                  ? rows.find((r) => r.id === v)?.data.name || "Unavailable"
-                  : String(v)}
+              {row.kind === "Task" && ["planned", "completed"].includes(k)
+                ? taskTime(String(v))
+                : k === "amount"
+                  ? money(v, currencyOf(row, rows))
+                  : [
+                        "workflow",
+                        "campaign",
+                        "content",
+                        "source",
+                        "bill",
+                      ].includes(k)
+                    ? rows.find((r) => r.id === v)?.data.name || "Unavailable"
+                    : String(v)}
             </p>
             {["caption", "hashtags"].includes(k) && (
               <button

@@ -1,3 +1,4 @@
+import { taskTime } from "./taskDisplay";
 import { ContactActions, BrandCard } from "./ClientTools";
 import { ProfileList } from "./SocialProfiles";
 import React from "react";
@@ -243,7 +244,10 @@ export function Workspace({
             {!tasks.length && <p>No outstanding scheduled work.</p>}
             {tasks.slice(0, 5).map((r) => (
               <button key={r.id} className="workRow" onClick={() => view(r)}>
-                {r.data.name} · {r.data.planned.replace("T", " ")}
+                {r.data.name} ·{" "}
+                {r.kind === "Task"
+                  ? taskTime(r.data.planned)
+                  : r.data.planned.replace("T", " ")}
               </button>
             ))}
           </article>

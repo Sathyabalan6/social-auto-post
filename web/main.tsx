@@ -1,7 +1,8 @@
+import { compareTasks, taskTime } from "./taskDisplay";
 import {
   emptyChecklist,
   ChecklistEditor,
-  TaskList,
+  TaskActions,
   withItems,
   type Item,
 } from "./Tasks";
@@ -370,10 +371,10 @@ function App() {
       report(e as Error);
     }
   }
-  function checklistFor(row: Row) {
-    if (row.kind !== "Task" || !row.data.checklist) return null;
+  function taskActionsFor(row: Row) {
+    if (row.kind !== "Task") return null;
     return (
-      <TaskList
+      <TaskActions
         row={row}
         disabled={busy}
         queued={pending.some((op) => op.id === row.id)}
@@ -572,7 +573,9 @@ function App() {
       page === "Note"
         ? Number(!!b.data.pinned) - Number(!!a.data.pinned) ||
           b.data.day.localeCompare(a.data.day)
-        : a.data.position - b.data.position,
+        : page === "Task"
+          ? compareTasks(a, b)
+          : a.data.position - b.data.position,
     );
   const choices: Record<string, string> = {
     bill: "Billing",
@@ -1273,7 +1276,7 @@ function App() {
                         : "Personal"}
                     </small>
                   )}
-                  {checklistFor(r)}
+                  {taskActionsFor(r)}
                   {page !== "Content" &&
                     Object.entries(r.data)
                       .filter(
@@ -1333,9 +1336,12 @@ function App() {
                                     )}
                                   </span>
                                 ))
-                            : choices[k]
-                              ? rows.find((o) => o.id === v)?.data.name
-                              : String(v)}
+                            : r.kind === "Task" &&
+                                ["planned", "completed"].includes(k)
+                              ? taskTime(String(v))
+                              : choices[k]
+                                ? rows.find((o) => o.id === v)?.data.name
+                                : String(v)}
                         </p>
                       ))}
                   {["Content", "Note"].includes(page) && (
@@ -1451,20 +1457,6 @@ function App() {
                       Link task
                     </button>
                   )}
-                  {page === "Task" &&
-                    !r.data.checklist &&
-                    !r.data.completed && (
-                      <button
-                        onClick={() =>
-                          save({
-                            ...r,
-                            data: { ...r.data, completed: today() },
-                          })
-                        }
-                      >
-                        Complete
-                      </button>
-                    )}
                   <button disabled={busy} onClick={() => open(r)}>
                     Edit
                   </button>{" "}
@@ -1503,7 +1495,7 @@ function App() {
       {focused && (
         <Detail
           key={focused.id}
-          checklist={checklistFor(focused)}
+          taskActions={taskActionsFor(focused)}
           busy={busy}
           row={focused}
           rows={rows}
@@ -1586,36 +1578,47 @@ function App() {
                   edit.kind === "Client" ? "clientFields" : "plainFields"
                 }
               >
-                {!linkOnly && (edit.client || edit.kind === "Task") && (
-                  <label>
-                    {edit.kind === "Task" && d.checklist
-                      ? "Client (optional)"
-                      : "Client"}
-                    <select
-                      disabled={!!edit.version}
-                      value={edit.client || ""}
-                      onChange={(e) =>
-                        open({ ...edit, client: e.target.value || null })
-                      }
-                    >
-                      {edit.kind === "Task" &&
-                        !d.source &&
-                        !d.campaign &&
-                        !d.content &&
-                        (d.checklist || !edit.client) && (
-                          <option value="">
-                            {d.checklist
-                              ? "Personal · No client"
-                              : "Choose a client"}
+                {!linkOnly && edit.kind === "Task" && edit.version > 0 ? (
+                  <p className="taskOwner">
+                    <small>Owner</small>{" "}
+                    {edit.client
+                      ? clients.find((c) => c.id === edit.client)?.data.name ||
+                        "Unavailable client"
+                      : "Personal"}
+                  </p>
+                ) : (
+                  !linkOnly &&
+                  (edit.client || edit.kind === "Task") && (
+                    <label>
+                      {edit.kind === "Task" && d.checklist
+                        ? "Client (optional)"
+                        : "Client"}
+                      <select
+                        disabled={!!edit.version}
+                        value={edit.client || ""}
+                        onChange={(e) =>
+                          open({ ...edit, client: e.target.value || null })
+                        }
+                      >
+                        {edit.kind === "Task" &&
+                          !d.source &&
+                          !d.campaign &&
+                          !d.content &&
+                          (d.checklist || !edit.client) && (
+                            <option value="">
+                              {d.checklist
+                                ? "Personal · No client"
+                                : "Choose a client"}
+                            </option>
+                          )}
+                        {clients.map((c) => (
+                          <option key={c.id} value={c.id}>
+                            {c.data.name}
                           </option>
-                        )}
-                      {clients.map((c) => (
-                        <option key={c.id} value={c.id}>
-                          {c.data.name}
-                        </option>
-                      ))}
-                    </select>
-                  </label>
+                        ))}
+                      </select>
+                    </label>
+                  )
                 )}
                 {!linkOnly &&
                   forms[edit.kind].split(" ").map((k) =>

@@ -121,7 +121,7 @@ export function ChecklistEditor({
   );
 }
 
-export function TaskList({
+export function TaskActions({
   row,
   save,
   disabled,
@@ -134,7 +134,7 @@ export function TaskList({
   queued: boolean;
   error: string;
 }) {
-  const items: Item[] = row.data.checklist;
+  const items: Item[] = row.data.checklist || [];
   const [attempt, setAttempt] = useState<{
     version: number;
     next: Item[];
@@ -157,7 +157,17 @@ export function TaskList({
     const request = { version: row.version, next };
     setAttempt({ ...request, waiting: true });
     try {
-      await save(withItems(row, next));
+      await save(
+        items.length
+          ? withItems(row, next)
+          : {
+              ...row,
+              data: {
+                ...row.data,
+                completed: row.data.completed ? undefined : today(),
+              },
+            },
+      );
     } finally {
       setAttempt({ ...request, waiting: false });
     }
@@ -165,9 +175,11 @@ export function TaskList({
   const failed = attempt && !waiting && attempt.version === row.version;
   return (
     <div className="taskList">
-      <strong aria-live="polite">
-        Checklist · {done} of {items.length} done
-      </strong>
+      {items.length > 0 && (
+        <strong aria-live="polite">
+          Checklist · {done} of {items.length} done
+        </strong>
+      )}
       {displayed.map((item, i) => (
         <label key={i}>
           <input
@@ -180,14 +192,18 @@ export function TaskList({
         </label>
       ))}
       <div className="checkActions">
-        {!row.data.archived && done < items.length && (
+        {!row.data.archived && (!items.length || done < items.length) && (
           <button
             type="button"
             className="primary"
             disabled={locked}
             onClick={() => update()}
           >
-            Mark all complete
+            {items.length
+              ? "Mark all complete"
+              : row.data.completed
+                ? "Reopen"
+                : "Complete"}
           </button>
         )}
         {failed ? (
@@ -205,9 +221,13 @@ export function TaskList({
                   ? "Archived"
                   : attempt
                     ? "Saved"
-                    : done === items.length
-                      ? "Completed"
-                      : "Changes save automatically"}
+                    : !items.length
+                      ? row.data.completed
+                        ? "Completed"
+                        : "Open"
+                      : done === items.length
+                        ? "Completed"
+                        : "Changes save automatically"}
           </small>
         )}
       </div>

@@ -1,3 +1,4 @@
+import { taskTime } from "./taskDisplay";
 import React from "react";
 import { Avatar } from "./Workspace";
 import { today } from "./Agenda";
@@ -60,7 +61,9 @@ export function Home({
                   {e.title}
                   <small>
                     {e.client ? owned(e.client) : "Personal"} · {e.label} ·{" "}
-                    {e.time.replace("T", " ")}
+                    {e.kind === "Task"
+                      ? taskTime(e.time)
+                      : e.time.replace("T", " ")}
                   </small>
                 </span>
               </button>
