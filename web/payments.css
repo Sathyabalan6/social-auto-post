@@ -124,3 +124,21 @@
 .night .paymentProof [role="alert"] {
   color: #ffadb5;
 }
+
+.paymentProof {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+.proofFile {
+  flex: 1 0 100%;
+  flex-wrap: wrap;
+}
+.proofFile a {
+  min-width: 0;
+}
+.payments .receipt p {
+  margin: 6px 0;
+  color: var(--dim);
+}

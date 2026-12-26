@@ -142,6 +142,7 @@ export function ProfileList({
   text?: string;
   edit: () => void;
 }) {
+  const [copied, status] = useState("");
   return (
     <section className="profileList">
       <h2>Social profiles</h2>
@@ -206,7 +207,21 @@ export function ProfileList({
                   {display} ↗
                 </a>
               ) : (
-                <span>{value}</span>
+                <span>
+                  <span>{value}</span>{" "}
+                  <button
+                    onClick={async () => {
+                      try {
+                        await navigator.clipboard.writeText(value);
+                        status(value);
+                      } catch {
+                        status("");
+                      }
+                    }}
+                  >
+                    {copied === value ? "Copied" : "Copy"}
+                  </button>
+                </span>
               )}
             </div>
           </div>

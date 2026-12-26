@@ -975,6 +975,7 @@ function App() {
             {clients.map((r) => (
               <option key={r.id} value={r.id}>
                 {r.data.name}
+                {r.data.archived ? " (archived)" : ""}
               </option>
             ))}
           </select>
@@ -1255,6 +1256,14 @@ function App() {
         ) : billingPage ? (
           <Payments
             proofs={proofs}
+            removed={removed}
+            manageProof={async (f, restore) => {
+              await api(
+                "files/" + f.id + (restore ? "/restore" : "/archive"),
+                restore ? {} : { confirm: f.id },
+              );
+              await load();
+            }}
             attachProof={async (row, file) => {
               await uploadProof(row, file);
               setFiles(await api("files"));
@@ -1340,7 +1349,13 @@ function App() {
                   </p>
                 ))}
               {removed
-                .filter((f) => !scope || scope === f.client)
+                .filter(
+                  (f) =>
+                    (!scope || scope === f.client) &&
+                    !rows.some(
+                      (r) => r.kind === "Payment" && r.id === f.record,
+                    ),
+                )
                 .map((f) => (
                   <button
                     key={f.id}
@@ -1726,7 +1741,84 @@ function App() {
                         {b.percent == null ? "N/A" : b.percent + "%"}
                       </p>
                     ))}
+                  {page === "Contract" && !arch && (
+                    <div>
+                      <p>
+                        {Math.round(
+                          (Date.parse(r.data.end) -
+                            Date.parse(today().slice(0, 10))) /
+                            86400000,
+                        )}{" "}
+                        days to end
+                      </p>
+                      <button
+                        onClick={() =>
+                          open({
+                            id: crypto.randomUUID(),
+                            client: r.client,
+                            kind: "Contract",
+                            version: 0,
+                            data: {
+                              ...r.data,
+                              start: advance(r.data.end, "Daily", 1),
+                              end: advance(r.data.end, "Monthly", 12),
+                              renewal: advance(r.data.renewal, "Monthly", 12),
+                            },
+                          })
+                        }
+                      >
+                        Renew as new contract
+                      </button>
+                    </div>
+                  )}
                   {page === "Campaign" && (
+                    <div>
+                      {r.data.status === "Active" &&
+                        r.data.end < today().slice(0, 10) && (
+                          <strong>End date passed · Review status</strong>
+                        )}
+                      <h3>Linked work</h3>
+                      {rows
+                        .filter(
+                          (w) => w.data.campaign === r.id && !w.data.archived,
+                        )
+                        .map((w) => (
+                          <button
+                            className="workRow"
+                            key={w.id}
+                            onClick={() => view(w)}
+                          >
+                            {w.data.name} ·{" "}
+                            {w.kind === "Content"
+                              ? w.data.workflow
+                              : w.data.completed
+                                ? "Completed"
+                                : "Open"}
+                          </button>
+                        ))}
+                      {!arch && (
+                        <button
+                          onClick={() =>
+                            open({
+                              id: crypto.randomUUID(),
+                              kind: "Content",
+                              version: 0,
+                              client: r.client,
+                              data: {
+                                campaign: r.id,
+                                name: r.data.name,
+                                workflow: "Draft",
+                                approval: "Pending",
+                              },
+                            })
+                          }
+                        >
+                          Add creative
+                        </button>
+                      )}
+                    </div>
+                  )}
+                  {page === "Campaign" && !arch && (
                     <button
                       onClick={() =>
                         open({
@@ -1913,6 +2005,17 @@ function App() {
                       </select>
                     </label>
                   )
+                )}
+                {edit.kind === "Contract" && d.renewal && (
+                  <p>
+                    Renewal reminder · {d.renewal}.{" "}
+                    {d.end === d.renewal
+                      ? "One alert covers renewal and end."
+                      : "End reminder · " + (d.end || "Choose an end date")}
+                    {d.renewal > d.end && d.end
+                      ? " · Renewal is after the contract ends. Check dates."
+                      : ""}
+                  </p>
                 )}
                 {edit.kind === "Festival" && !edit.version && (
                   <details>

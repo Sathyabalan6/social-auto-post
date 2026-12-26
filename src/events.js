@@ -95,7 +95,9 @@ function events(db, scope) {
       emit("Festival", d.day, "day", { notify: true });
     else if (r.kind === "Payment") emit("Payment", d.day);
     emit("Start", d.start);
-    emit("End", d.end, "end", { notify: r.kind === "Contract" });
+    emit("End", d.end, "end", {
+      notify: r.kind === "Contract" && d.end !== d.renewal,
+    });
     emit("Renewal", d.renewal, "renewal", { notify: true });
     if (d.due)
       emit("Payment due", d.due, "due", {

@@ -78,7 +78,7 @@ export function ContactActions({ data }: { data: Data }) {
                 rel="noreferrer"
                 aria-label={"WhatsApp " + p}
               >
-                WhatsApp ↗
+                WhatsApp {phones.length > 1 ? p.slice(-4) : ""} ↗
               </a>
             )}
           </div>

@@ -84,6 +84,7 @@ const schemas = {
     ...common,
     bill: id.optional(),
     method: name.optional(),
+    notes: text.optional(),
     currency: currency.optional(),
     day: z.iso.date(),
     amount: money.positive(),
@@ -137,6 +138,7 @@ const schemas = {
     ...fields("description"),
   }),
   Content: z.strictObject({
+    campaign: id.optional(),
     cover: id.optional(),
     lead,
     ...common,

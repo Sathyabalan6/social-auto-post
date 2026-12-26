@@ -181,3 +181,7 @@ Status: **in progress**. This is the master backlog and definition of done, not 
 ## Phase 12 · Strengthen creative and publication workflows
 - [x] Validate duplicate links across entry points, suggest creative types and warn about approval mismatches.
 - [x] Add cover selection, a file gallery, creative duplication and multiple attachment uploads with progress and retry. Group revisions within filtered months and separate storage totals. Seven checks passed.
+
+## Phase 13 · Connect client work, renewals and payment history
+- [x] Add balance and next-work summaries, contact shortcuts, campaign-linked creative and task lists, expired status, renewal copies and reminder previews.
+- [x] Add payment notes, month view, copy, duplicate confirmation and reversible proof removal. Six targeted checks passed across the phase.

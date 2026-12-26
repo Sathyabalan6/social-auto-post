@@ -3,7 +3,7 @@ import { taskTime } from "./taskDisplay";
 import { ContactActions, BrandCard } from "./ClientTools";
 import { ProfileList } from "./SocialProfiles";
 import React from "react";
-import { Account } from "./Payments";
+import { Account, ledger, money } from "./Payments";
 import { today } from "./Agenda";
 import type { Row, Data } from "./main";
 export const sections: Record<string, string[]> = {
@@ -96,6 +96,20 @@ export function Directory({
           const owned = rows.filter(
             (r) => r.client === c.id && !r.data.archived,
           );
+          const totals = new Map<string, number>();
+          for (const b of ledger(owned, c.id).dues)
+            totals.set(
+              b.data.currency,
+              (totals.get(b.data.currency) || 0) + b.balance,
+            );
+          const next = owned
+            .filter(
+              (w) =>
+                w.data.planned &&
+                !w.data.completed &&
+                w.data.planned >= today(),
+            )
+            .sort((a, b) => a.data.planned.localeCompare(b.data.planned))[0];
           return (
             <a
               className="clientTile"
@@ -125,6 +139,21 @@ export function Directory({
                 }{" "}
                 publications
               </small>
+              <small>
+                {arch
+                  ? "Archived"
+                  : totals.size
+                    ? "Outstanding · " +
+                      Array.from(totals, ([code, n]) => money(n, code)).join(
+                        " + ",
+                      )
+                    : "No outstanding balance"}
+              </small>
+              {next && (
+                <small>
+                  Next · {next.data.name} · {taskTime(next.data.planned)}
+                </small>
+              )}
               <span>Open workspace →</span>
             </a>
           );
@@ -214,6 +243,11 @@ export function Workspace({
           {" "}
           <article>
             <Account rows={rows} client={client.id} />
+            {!d.archived && (
+              <button className="primary" onClick={() => add("Payment")}>
+                Record payment
+              </button>
+            )}
             <button onClick={() => go("Contract")}>Contracts</button>{" "}
             <button onClick={() => go("Billing")}>Billing</button>
           </article>
@@ -252,6 +286,9 @@ export function Workspace({
           <article>
             <section>
               <h2>Work due</h2>
+              {!d.archived && (
+                <button onClick={() => add("Task")}>+ Task</button>
+              )}
               <button onClick={() => go("Calendar")}>Calendar</button>
             </section>
             {!tasks.length && <p>No outstanding scheduled work.</p>}

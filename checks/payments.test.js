@@ -171,11 +171,25 @@ test(
     await page.goto(base + "/#" + client + "/Media");
     await page.getByText("No matching media files.").waitFor();
     await page.goto(base + "/#" + client + "/Billing");
+    page.once("dialog", (dialog) => dialog.accept());
+    await page
+      .locator(".proofFile")
+      .filter({ hasText: "receipt.pdf" })
+      .getByRole("button", { name: "Remove proof" })
+      .click();
+    await click("Restore receipt.pdf");
+    await page.getByText("Download · receipt.pdf").waitFor();
+    let warned = false;
+    page.once("dialog", async (dialog) => {
+      warned = dialog.message().includes("Record another");
+      await dialog.accept();
+    });
     await record("Attachment rejected", {
       ...pdfFile,
       buffer: Buffer.from("invalid"),
     });
     await page.getByText(/Payment saved.*Add proof/).waitFor();
+    assert.ok(warned);
     assert.equal(
       (await call("records")).filter((r) => r.kind === "Payment").length,
       2,

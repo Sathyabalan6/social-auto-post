@@ -33,7 +33,7 @@ export function currencyOf(r: Row, rows: Row[]) {
     "INR"
   );
 }
-function ledger(rows: Row[], scope: string) {
+export function ledger(rows: Row[], scope: string) {
   const active = rows.filter(
     (r) => !r.data.archived && (!scope || r.client === scope),
   );
@@ -120,7 +120,13 @@ function Proofs({
   row,
   files,
   attach,
+  removed,
+  manage,
+  copy,
 }: {
+  removed: Data[];
+  manage: Props["manageProof"];
+  copy: () => void;
   row: Row;
   files: Data[];
   attach: AttachProof;
@@ -143,6 +149,19 @@ function Proofs({
           <a href={"/api/files/" + f.id + "?download=1"} download={f.name}>
             Download · {f.name}
           </a>
+          <button
+            disabled={busy}
+            onClick={() => {
+              if (
+                confirm(
+                  "Remove proof from this payment? You can restore it here.",
+                )
+              )
+                manage(f, false).catch((e) => warn(e.message));
+            }}
+          >
+            Remove proof
+          </button>
         </div>
       ))}
       <input
@@ -179,12 +198,23 @@ function Proofs({
       >
         {busy ? "Uploading…" : "+ Add proof"}
       </button>
+      <button onClick={copy}>Copy payment details</button>
+      {removed.map((f) => (
+        <button
+          key={f.id}
+          onClick={() => manage(f, true).catch((e) => warn(e.message))}
+        >
+          Restore {f.name}
+        </button>
+      ))}
       {error && <span role="alert">{error}</span>}
     </div>
   );
 }
 type Props = {
   proofs: Data[];
+  removed: Data[];
+  manageProof: (f: Data, restore: boolean) => Promise<void>;
   attachProof: AttachProof;
   rows: Row[];
   scope: string;
@@ -200,8 +230,13 @@ export function Payments({
   save,
   proofs,
   attachProof,
+  removed,
+  manageProof,
 }: Props) {
-  const { receipts, dues } = ledger(rows, scope);
+  const [month, setMonth] = useState("");
+  const [copyStatus, copied] = useState("");
+  const { receipts: allReceipts, dues } = ledger(rows, scope);
+  const receipts = allReceipts.filter((p) => p.data.day.startsWith(month));
   const client = (id: string | null) =>
     rows.find((c) => c.id === id)?.data.name;
   const totals = new Map<string, number>();
@@ -229,12 +264,29 @@ export function Payments({
       <div className="columns">
         <div>
           <article>
-            <small>Total received · All time</small>
+            <small>Total received · {month || "All time"}</small>
             <h2>
               {Array.from(totals, ([code, v]) => money(v, code)).join(" · ") ||
                 "₹0"}
             </h2>
-            <h3>Payment history</h3>
+            <section>
+              <h3>Payment history</h3>
+              <select
+                aria-label="Payment month"
+                value={month}
+                onChange={(e) => setMonth(e.target.value)}
+              >
+                <option value="">All months</option>
+                {Array.from(
+                  new Set(
+                    allReceipts.map((p) => String(p.data.day).slice(0, 7)),
+                  ),
+                ).map((m) => (
+                  <option key={m}>{m}</option>
+                ))}
+              </select>
+            </section>
+            <small role="status">{copyStatus}</small>
             {!receipts.length && (
               <p>
                 When a client pays you, select Record payment. You can add a
@@ -245,6 +297,7 @@ export function Payments({
               <div key={p.id} className="receipt">
                 <div>
                   <strong>{p.data.name}</strong>
+                  {p.data.notes && <p>{p.data.notes}</p>}
                   <small>
                     {!scope && client(p.client) + " · "}
                     {date(p.data.day)} ·{" "}
@@ -259,6 +312,28 @@ export function Payments({
                   row={p}
                   files={proofs.filter((f) => f.record === p.id)}
                   attach={attachProof}
+                  removed={removed.filter((f) => f.record === p.id)}
+                  manage={manageProof}
+                  copy={async () => {
+                    try {
+                      await navigator.clipboard.writeText(
+                        [
+                          client(p.client),
+                          p.data.name,
+                          date(p.data.day),
+                          money(p.data.amount, currencyOf(p, rows)),
+                          p.data.method,
+                        ]
+                          .filter(Boolean)
+                          .join(" · "),
+                      );
+                      copied("Copied payment details");
+                    } catch {
+                      copied(
+                        "Clipboard unavailable. Select the payment text to copy.",
+                      );
+                    }
+                  }}
                 />
               </div>
             ))}
@@ -351,6 +426,7 @@ export function PaymentForm({ row, rows, cancel, submit, error }: FormProps) {
     [nextName, reason] = useState("");
   const [errors, warn] = useState<Record<string, string>>({}),
     [busy, saving] = useState(false);
+  const [notes, annotate] = useState(d.notes || "");
   const proofInput = useRef<HTMLInputElement>(null);
   const [proof, chooseProof] = useState<File>();
   const nextId = useRef(crypto.randomUUID());
@@ -409,9 +485,27 @@ export function PaymentForm({ row, rows, cancel, submit, error }: FormProps) {
       input?.focus();
       return;
     }
+    if (
+      received &&
+      !row.version &&
+      rows.some(
+        (p) =>
+          p.kind === "Payment" &&
+          !p.data.archived &&
+          p.client === client &&
+          p.data.amount === minor &&
+          p.data.day === day &&
+          currencyOf(p, rows) === currency,
+      ) &&
+      !confirm(
+        "A payment with this amount and date already exists for this client. Record another?",
+      )
+    )
+      return;
     const data = {
       ...d,
       name: name.trim(),
+      ...(received ? { notes: notes.trim() } : {}),
       currency,
       amount: minor,
       ...(received ? { day, method, bill: bill || undefined } : { due: day }),
@@ -469,6 +563,7 @@ export function PaymentForm({ row, rows, cancel, submit, error }: FormProps) {
             select(e.target.value);
             link("");
             value("");
+            annotate("");
             purpose("");
             code("INR");
             mode("");
@@ -576,6 +671,23 @@ export function PaymentForm({ row, rows, cancel, submit, error }: FormProps) {
         />
         {label("name")}
       </label>
+      {received && (
+        <label>
+          Notes (optional)
+          <textarea
+            value={notes}
+            name="notes"
+            maxLength={30000}
+            onChange={(e) => annotate(e.target.value)}
+          />
+        </label>
+      )}
+      {received && !bill && dues.length > 0 && (
+        <p>
+          A separate payment will not reduce a payment due. Select Apply to if
+          this settles a balance.
+        </p>
+      )}
       {!linked && (
         <details>
           <summary>Currency · {currency}</summary>
