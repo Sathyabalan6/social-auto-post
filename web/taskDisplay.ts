@@ -29,3 +29,12 @@ export function compareTasks(a: Row, b: Row) {
     byDate || left.name.localeCompare(right.name) || a.id.localeCompare(b.id)
   );
 }
+
+export function overdue(e: Record<string, any>, now: string) {
+  return (
+    e.notify &&
+    !e.done &&
+    e.kind !== "Reminder" &&
+    e.time < now.slice(0, e.time.length === 10 ? 10 : 16)
+  );
+}

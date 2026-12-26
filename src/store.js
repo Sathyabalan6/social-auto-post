@@ -284,6 +284,12 @@ function save(db, input) {
   if (!parsed.success) {
     const issue = parsed.error.issues[0];
     const field = String(issue.path[0] || "");
+    if (kind === "Target")
+      fail(
+        "Check the target " +
+          field +
+          ". Choose a month and creative type, then enter a whole quantity.",
+      );
     if (kind === "Campaign")
       fail(
         "Check the campaign " +
@@ -381,13 +387,20 @@ function save(db, input) {
       .get(key, data.content, data.platform, data.day, data.captured || "")
   )
     fail("Duplicate performance snapshot");
+  if (
+    (kind === "Task" || kind === "Reminder" || kind === "Content") &&
+    client &&
+    get(db, client)?.data.archived &&
+    !old
+  )
+    fail("Restore the archived client before adding work.");
   if (data.start > data.end) fail("End precedes start");
   if (
     kind === "Target" &&
     !data.archived &&
     db
       .prepare(
-        "select 1 from records where client=? and id!=? and kind='Target' and json_extract(data,'$.month')=? and json_extract(data,'$.type')=? and coalesce(json_extract(data,'$.archived'),0)=0",
+        "select 1 from records where client=? and id!=? and kind='Target' and json_extract(data,'$.month')=? and lower(trim(json_extract(data,'$.type')))=lower(trim(?)) and coalesce(json_extract(data,'$.archived'),0)=0",
       )
       .get(client, key, data.month, data.type)
   )

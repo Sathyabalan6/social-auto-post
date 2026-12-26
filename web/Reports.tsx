@@ -1,3 +1,4 @@
+import { overdue } from "./taskDisplay";
 import React, { useState, useEffect } from "react";
 import { today } from "./Agenda";
 import Papa from "papaparse";
@@ -180,10 +181,7 @@ export function Reports({ api, rows, scope, files, events }: Props) {
               "Pending approval now": report.pending.length,
               "Overdue now": events.filter(
                 (e) =>
-                  e.editable &&
-                  !e.done &&
-                  e.kind !== "Reminder" &&
-                  e.time < today() &&
+                  overdue(e, today()) &&
                   (!scope || scope === e.client) &&
                   (!type || type === e.type),
               ).length,

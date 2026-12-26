@@ -328,6 +328,14 @@ function App() {
       !data.checklist
     )
       data = { ...data, checklist: emptyChecklist() };
+    if (
+      (!clients.some((c) => !c.data.archived) || current?.data.archived) &&
+      !["Client", "Workflow"].includes(kind) &&
+      !data.checklist
+    )
+      return err(
+        "Choose an active client or restore an archived client first.",
+      );
     if (!clients.length && !["Client", "Workflow", "Task"].includes(kind))
       return err("Create a client first");
     open({
@@ -1658,11 +1666,17 @@ function App() {
                                 : "Choose a client"}
                             </option>
                           )}
-                        {clients.map((c) => (
-                          <option key={c.id} value={c.id}>
-                            {c.data.name}
-                          </option>
-                        ))}
+                        {clients
+                          .filter(
+                            (c) =>
+                              !c.data.archived ||
+                              (edit.version && c.id === edit.client),
+                          )
+                          .map((c) => (
+                            <option key={c.id} value={c.id}>
+                              {c.data.name}
+                            </option>
+                          ))}
                       </select>
                     </label>
                   )
@@ -1699,9 +1713,11 @@ function App() {
                         )}
                         <div className="fieldSlot" data-field={k}>
                           <label>
-                            {edit.kind === "Task" && k === "type"
-                              ? "Category (optional)"
-                              : label(k)}
+                            {edit.kind === "Target" && k === "lead"
+                              ? "Remind minutes before (default 4320 · 3 days)"
+                              : edit.kind === "Task" && k === "type"
+                                ? "Category (optional)"
+                                : label(k)}
                             {k === "color" && (
                               <output>{d.color || "#4058da"}</output>
                             )}

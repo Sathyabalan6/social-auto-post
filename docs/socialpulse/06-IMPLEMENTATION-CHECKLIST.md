@@ -168,3 +168,7 @@ Status: **in progress**. This is the master backlog and definition of done, not 
 ## Phase 9 · Protect payment ownership and money entry
 - [x] Lock linked clients, clear unrelated receipt inputs and preview remaining balances.
 - [x] Keep stored minor units intact, enter campaign budgets in major units, reject invalid metric values and distinguish exports from backups. Five checks passed.
+
+## Phase 10 · Reconcile dashboard, targets and archived work
+- [x] Normalize target types and duplicate checks, show three-day lead, exclude archived work from counts and alerts, retain financial history.
+- [x] Align overdue and month-to-date logic, show separate overdue payments and work, and expand dashboard counts. Five tests passed.

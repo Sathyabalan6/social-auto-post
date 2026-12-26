@@ -116,7 +116,10 @@ export function Directory({
                   owned.filter(
                     (r) =>
                       r.kind === "Publication" &&
-                      r.data.outcome === "Published",
+                      r.data.outcome === "Published" &&
+                      owned.some(
+                        (w) => w.kind === "Content" && w.id === r.data.content,
+                      ),
                   ).length
                 }{" "}
                 publications
@@ -151,7 +154,10 @@ export function Workspace({
   const local = rows.filter((r) => r.client === client.id && !r.data.archived);
   const works = local.filter((r) => r.kind === "Content");
   const links = local.filter(
-    (r) => r.kind === "Publication" && r.data.outcome === "Published",
+    (r) =>
+      r.kind === "Publication" &&
+      r.data.outcome === "Published" &&
+      works.some((w) => w.id === r.data.content),
   );
   const ids = new Set(links.map((r) => r.data.content));
   const assets = files.filter((f) => f.client === client.id);
@@ -168,9 +174,17 @@ export function Workspace({
           .sort()
           .at(-1) || "",
     }))
-    .sort((a, b) => b.day.localeCompare(a.day));
+    .sort((a, b) =>
+      (b.day || b.r.created || "").localeCompare(a.day || a.r.created || ""),
+    );
   const tasks = local
-    .filter((r) => r.data.planned && !r.data.completed && !ids.has(r.id))
+    .filter(
+      (r) =>
+        r.kind !== "Reminder" &&
+        r.data.planned &&
+        !r.data.completed &&
+        !ids.has(r.id),
+    )
     .sort((a, b) => a.data.planned.localeCompare(b.data.planned));
   return (
     <div className="workspace">

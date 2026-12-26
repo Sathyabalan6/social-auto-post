@@ -1,4 +1,4 @@
-import { taskTime } from "./taskDisplay";
+import { taskTime, overdue } from "./taskDisplay";
 import React from "react";
 import { Avatar } from "./Workspace";
 import { today } from "./Agenda";
@@ -18,6 +18,7 @@ export function Home({
   view: (r: Row) => void;
   add: (p: string) => void;
 }) {
+  const [selected, choose] = React.useState("");
   const now = today(),
     date = now.slice(0, 10),
     month = now.slice(0, 7);
@@ -29,11 +30,13 @@ export function Home({
       e.notify &&
       !e.done,
   );
-  const deliveries = (summary.delivered || []).filter((r: Data) =>
-    r.delivered.startsWith(month),
+  const deliveries = (summary.delivered || []).filter(
+    (r: Data) =>
+      r.delivered.startsWith(month) && r.delivered.slice(0, 10) <= date,
   );
-  const posts = (summary.publications || []).filter((r: Data) =>
-    r.data.actual.startsWith(month),
+  const posts = (summary.publications || []).filter(
+    (r: Data) =>
+      r.data.actual.startsWith(month) && r.data.actual.slice(0, 10) <= date,
   );
   const pending = rows.filter(
     (r) =>
@@ -52,7 +55,7 @@ export function Home({
   const work = (items: Data[], empty: string) => (
     <>
       {items.length ? (
-        items.slice(0, 8).map((e) => {
+        items.map((e) => {
           const r = rows.find((r) => r.id === e.source);
           return (
             r && (
@@ -75,11 +78,15 @@ export function Home({
       )}
     </>
   );
-  const late = due.filter(
-    (e) =>
-      e.kind !== "Reminder" &&
-      (e.time.length === 10 ? e.time < date : e.time < now),
-  );
+  const late = due.filter((e) => overdue(e, now));
+  const matches: Data[] =
+    selected === "Overdue"
+      ? late
+      : selected === "Awaiting approval"
+        ? pending
+        : selected === "Delivered this month"
+          ? deliveries
+          : posts;
   return (
     <div className="workspace">
       <section>
@@ -107,12 +114,40 @@ export function Home({
           [pending.length, "Awaiting approval", "Content"],
           [late.length, "Overdue", "Calendar"],
         ].map(([n, l, p]) => (
-          <button key={l} onClick={() => go(String(p), "")}>
+          <button
+            key={l}
+            aria-expanded={selected === l}
+            onClick={() => choose(selected === l ? "" : String(l))}
+          >
             <small>{l}</small>
             <strong>{n}</strong>
           </button>
         ))}
       </div>
+      {selected && (
+        <article>
+          <section>
+            <h2>
+              {selected} · {matches.length}
+            </h2>
+            <button onClick={() => choose("")}>Close</button>
+          </section>
+          {matches.map((item) => (
+            <button
+              className="workRow"
+              key={item.id}
+              onClick={() =>
+                view(rows.find((r) => r.id === (item.source || item.id))!)
+              }
+            >
+              {item.title || item.data?.name} ·{" "}
+              {owned(item.client) || "Personal"} ·{" "}
+              {item.label || item.data?.platform || item.data?.type}
+            </button>
+          ))}
+          {!matches.length && <p>Nothing here yet.</p>}
+        </article>
+      )}
       <div className="columns">
         <div>
           <article>
@@ -175,8 +210,16 @@ export function Home({
             )}
           </article>
           <article>
-            <h2>Overdue</h2>
-            {work(late, "No overdue items.")}
+            <h2>Overdue work</h2>
+            {work(
+              late.filter((e) => e.kind !== "Billing"),
+              "No overdue work.",
+            )}
+            <h2>Overdue payments</h2>
+            {work(
+              late.filter((e) => e.kind === "Billing"),
+              "No overdue payments.",
+            )}
           </article>
           <article>
             <h2>Coming up</h2>

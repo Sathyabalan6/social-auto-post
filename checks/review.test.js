@@ -57,14 +57,45 @@ test("client changes clear payment state, budgets round trip, malformed metrics 
     2000050,
   );
   await go("Import");
-  await p
-    .locator("input[type=file]")
-    .setInputFiles({
-      name: "check.csv",
-      mimeType: "text/csv",
-      buffer: Buffer.from(
-        "client,content,platform,day,provenance,views\na,b,c,2026-01-01,manual,oops",
-      ),
-    });
+  await p.locator("input[type=file]").setInputFiles({
+    name: "check.csv",
+    mimeType: "text/csv",
+    buffer: Buffer.from(
+      "client,content,platform,day,provenance,views\na,b,c,2026-01-01,manual,oops",
+    ),
+  });
   await p.getByText(/Row 2.*views/).waitFor();
+});
+
+test("normalized targets and archive-aware events", async (t) => {
+  const { save, call } = await require("./helper")(t);
+  const owner = await save("Client", { name: "Acorn" });
+  const same = (kind, data) => save(kind, data, owner.id);
+  const reel = await same("Content", {
+    name: "Demo",
+    type: "Reel",
+    workflow: "Draft",
+  });
+  await same("Publication", {
+    name: "Demo",
+    platform: "X",
+    outcome: "Published",
+    actual: "2026-01-02",
+    content: reel.id,
+  });
+  await same("Target", {
+    name: "Goal",
+    month: "2026-01",
+    type: "reel",
+    quantity: 1,
+  });
+  assert.equal((await call("report")).targets[0].count, 1);
+  await same("Task", { name: "Test", planned: "2026-01-02T12:00" });
+  await call("records", {
+    ...owner,
+    op: crypto.randomUUID(),
+    data: { ...owner.data, archived: true },
+  });
+  assert.deepEqual(await call("events"), []);
+  assert.equal((await call("report")).delivered.length, 0);
 });

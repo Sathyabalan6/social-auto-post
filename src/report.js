@@ -1,9 +1,22 @@
 function report(records, from, to, type = "") {
+  const normalize = (v) => v?.trim().toLowerCase();
+  const archived = new Set(
+    records
+      .filter((r) => r.kind === "Client" && r.data.archived)
+      .map((r) => r.id),
+  );
   const list = (kind) =>
-    records.filter((r) => r.kind === kind && !r.data.archived);
+    records.filter(
+      (r) =>
+        r.kind === kind &&
+        !r.data.archived &&
+        (!archived.has(r.client) || ["Payment", "Billing"].includes(kind)),
+    );
   const within = (date) =>
     date && date.slice(0, 10) >= from && date.slice(0, 10) <= to;
-  const content = list("Content").filter((r) => !type || r.data.type === type);
+  const content = list("Content").filter(
+    (r) => !type || normalize(r.data.type) === normalize(type),
+  );
   const publications = list("Publication")
     .filter(
       (r) =>
@@ -16,12 +29,12 @@ function report(records, from, to, type = "") {
     delivered: publications.find((p) => p.data.content === c.id)?.data.actual,
   }));
   const targets = list("Target")
-    .filter((t) => !type || type === t.data.type)
+    .filter((t) => !type || normalize(type) === normalize(t.data.type))
     .map((t) => {
       const count = first.filter(
         (c) =>
           c.client === t.client &&
-          c.data.type === t.data.type &&
+          normalize(c.data.type) === normalize(t.data.type) &&
           c.delivered?.startsWith(t.data.month),
       ).length;
       return {

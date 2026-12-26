@@ -8,6 +8,14 @@ function events(db, scope) {
       )
       .all(scope, scope)
       .map((r) => ({ ...r, data: JSON.parse(r.data) }));
+  const archivedClients = new Set(
+    db
+      .prepare(
+        "select id from records where kind='Client' and json_extract(data,'$.archived')=1",
+      )
+      .all()
+      .map((c) => c.id),
+  );
   const summary = require("./report").report(records, "0000", "9999");
   const published = new Set(
     records
@@ -21,7 +29,7 @@ function events(db, scope) {
   );
   for (const r of records) {
     const d = r.data;
-    if (d.archived) continue;
+    if (d.archived || archivedClients.has(r.client)) continue;
     const status =
       d.workflow || d.outcome || (d.completed ? "Completed" : "Open");
     function emit(label, time, key = label, extra = {}) {
