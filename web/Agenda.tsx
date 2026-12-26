@@ -22,7 +22,7 @@ export function Agenda({
   add: (day: string) => void;
 }) {
 const [history,showHistory]=useState(false),[expanded,expand]=useState<string[]>([])
- const events=project(raw,rows,files,timeline&&history)
+ const events=project(raw,rows,files,timeline&&history).filter(e=>timeline||!e.detail||e.kind!=='Content')
  const [day, date] = useState(today().slice(0, 10)),
     [mode, set] = useState("Month"),
     [type, kind] = useState(""),
@@ -61,8 +61,7 @@ const [history,showHistory]=useState(false),[expanded,expand]=useState<string[]>
           <img className="eventThumb" width="70" alt="" src={"/api/files/" + e.file + "?preview=1"} />
         )}
         <small>
-          {c?.data.name} ·{" "}
-          {timeline ? e.time.replace("T", " ") : e.time.slice(11) || (e.label==='Festival'?'All day':'')} {e.platforms&&' · '+e.type}
+          {[c?.data.name,timeline ? e.time.replace("T"," "):e.time.slice(11)||(e.label==='Festival'?'All day':''),e.platforms&&e.type].filter(Boolean).join(' · ')}
         </small>
         <br />
         {e.label} · {e.title} {e.detail}

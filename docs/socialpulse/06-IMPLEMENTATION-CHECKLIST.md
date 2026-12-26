@@ -120,7 +120,7 @@ Status: **in progress**. This is the master backlog and definition of done, not 
 ## Phase 8 — Workspace UX and workflow refinement
 - [x] P8-01 Separate, bookmarkable client pages with profile, scoped sections and back navigation.
 - [x] P8-02 Group actual posts by creative and local day across calendars, fix type filters and suppress technical clutter.
-- [ ] P8-03 Read-only creative details with platform links and a unified manual publication form.
+- [x] P8-03 Read-only creative details with platform links and a unified manual publication form.
 - [ ] P8-04 Grouped client timeline, optional history, preview gallery and missing-media indicators.
 - [ ] P8-05 Daily dashboard, monthly targets, client activity and report improvements.
 - [ ] P8-06 Desktop/mobile regression checks, build, privacy and data preservation verification.

@@ -5,6 +5,7 @@ import { Google } from "./Google";
 import * as vault from "./offline";
 if ("serviceWorker" in navigator) navigator.serviceWorker.register("/sw.js");
 import { Reports, Importer } from "./Reports";
+import {Detail, Links, entry, type Entry} from "./Creative"
 import { Agenda, today } from "./Agenda";
 import {Directory,Workspace,Avatar,sections,title,clientPages} from "./Workspace"
 import "./workspace.css"
@@ -111,7 +112,10 @@ function App() {
   const [online, connected] = state(true),
     [pending, queued] = state<Data[]>([]),
     [conflict, compare] = state<Data | null>(null);
-  const palette = useRef<HTMLDialogElement>(null);
+ const [detail,inspect]=state<string>(''),[linkOnly,linkMode]=state(false),[links,setLinks]=state<Entry[]>([]),[busy,saving]=state(false),[media,attach]=state<File[]>([])
+ const focused=rows.find(r=>r.id===detail)
+ useEffect(()=>{if(!edit){setLinks([]);linkMode(false);attach([])}},[edit?.id])
+ const palette = useRef<HTMLDialogElement>(null);
   const [action, command] = state("");
   const dialog = useRef<HTMLDialogElement>(null);
   const [alerts, notify] = state<Data[]>([]);
@@ -224,7 +228,7 @@ function App() {
     const key = (e: KeyboardEvent) => {
       if (e.ctrlKey && e.key === "k") {
         e.preventDefault();
-        if (!dialog.current?.open) {
+        if (!document.querySelector("dialog[open]")) {
           command("");
           palette.current?.showModal();
           palette.current?.querySelector("input")?.focus();
@@ -298,7 +302,39 @@ function App() {
       report(e as Error);
     }
   }
-  function view(r:Row){if(r.kind==='Client')go('Client',r.id);else open(r)}
+  function view(r:Row){
+ if(!r)return
+ if(r.kind==='Client')go('Client',r.id)
+ else inspect(r.kind==='Publication'?r.data.content:r.id)
+ }
+ function addLinks(r:Row){linkMode(true);setLinks([entry()]);open(r)}
+ async function submit(r:Row){
+ if(busy)return
+ if(!linkOnly&&!links.length&&!media.length)return save(r)
+ if(!online||pending.length||conflict)return err('Reconnect and resolve pending changes before adding files or links.')
+ if(linkOnly&&!links.length)return err('Add a platform first.')
+ const known=new Set(rows.filter(p=>p.kind==='Publication'&&p.data.content===r.id&&!p.data.archived).map(p=>p.data.url))
+ for(const l of links){
+ if(known.has(l.url.trim()))return err('This link is already listed.')
+ known.add(l.url.trim())
+ }
+ saving(true)
+ try{
+ const items:Row[]=links.map(l=>({id:l.id,client:r.client,version:0,kind:'Publication',data:{name:r.data.name,content:r.id,outcome:'Published',actual:l.date+(l.time?'T'+l.time:''),platform:l.platform.trim(),url:l.url.trim()}}))
+ if(!linkOnly)items.unshift({...r,data:{...r.data,platforms:r.data.platforms||Array.from(new Set(links.map(l=>l.platform.trim()))).join(', ')}})
+ const result=await api('import',{items:items.map(item=>({...item,op:crypto.randomUUID()})),commit:true})
+ if(!result.applied)return err(result.errors.map((e:Data)=>e.message).join(' · '))
+ const failed:string[]=[]
+ for(const file of media){
+ try{const response=await fetch('/api/files/'+r.id+'?'+new URLSearchParams({name:file.name}),{method:'POST',body:file})
+ if(!response.ok)failed.push(file.name)
+ }catch{failed.push(file.name)}
+ }
+ open(null);await load()
+ if(failed.length)err('Creative saved. Retry these attachments from Content: '+failed.join(', '))
+ else inspect(r.id)
+ }catch(e){report(e as Error)}finally{saving(false)}
+ }
  const list = rows
     .filter(
       (r) =>
@@ -390,7 +426,7 @@ function App() {
         ) : null}
         <a href={src + "?download=1"}>{f.name}</a> · {f.bytes} B ·{" "}
         {f.parent ? "Revision" : "Original"} {f.created.slice(0, 10)}
-        <button onClick={() => open(rows.find((r) => r.id === f.record)!)}>
+        <button onClick={() => view(rows.find((r) => r.id === f.record)!)}>
           Open source
         </button>
         {picker(f.record, f.id)}
@@ -643,7 +679,7 @@ const section=Object.keys(sections).find(k=>sections[k].includes(page))||'Client
             .map((a) => (
               <article key={a.id}>
                 <button
-                  onClick={() => open(rows.find((r) => r.id === a.source)!)}
+                  onClick={() => view(rows.find((r) => r.id === a.source)!)}
                 >
                   {a.summary}
                 </button>{" "}
@@ -703,7 +739,7 @@ const section=Object.keys(sections).find(k=>sections[k].includes(page))||'Client
                 e.title.toLowerCase().includes(q.toLowerCase()),
             )}
             clients={clients}
-            view={(id) => open(rows.find((r) => r.id === id)!)}
+            view={(id) => view(rows.find((r) => r.id === id)!)}
             add={(day) => add("Task", { planned: day + "T09:00" })}
             move={(id, day) => {
               const r = rows.find((r) => r.id === id);
@@ -795,7 +831,7 @@ const section=Object.keys(sections).find(k=>sections[k].includes(page))||'Client
               {list.map((r) => (
                 <article key={r.id} style={{ borderTopColor: r.data.color }}>
                   {r.data.logo && <img width="56" src={r.data.logo} alt="" />}
-                  <h2>{r.data.name}</h2>
+<h2><button className="recordTitle" onClick={()=>view(r)}>{r.data.name}</button></h2>
                   {Object.entries(r.data)
                     .filter(
                       ([k, v]) =>
@@ -860,19 +896,7 @@ const section=Object.keys(sections).find(k=>sections[k].includes(page))||'Client
                   )}
                   {page === "Content" && (
                     <>
-                      <button
-                        onClick={() =>
-                          open({
-                            id: crypto.randomUUID(),
-                            client: r.client,
-                            kind: "Publication",
-                            version: 0,
-                            data: { content: r.id, name: r.data.name },
-                          })
-                        }
-                      >
-                        Record publication
-                      </button>
+<button onClick={()=>addLinks(r)}>Record publication</button>
                       {rows
                         .filter(
                           (p) =>
@@ -1015,18 +1039,19 @@ const section=Object.keys(sections).find(k=>sections[k].includes(page))||'Client
           <p>Planned for a later phase.</p>
         )}
       </main>
-      {edit && (
-        <dialog ref={dialog} onCancel={() => open(null)}>
+{focused&&<Detail key={focused.id} row={focused} rows={rows} files={files} close={()=>inspect('')} edit={open} move={view} link={addLinks}/>}
+ {edit && (
+        <dialog ref={dialog} onCancel={e=>busy?e.preventDefault():open(null)}>
           <form
             onSubmit={(e) => {
               e.preventDefault();
-              save(edit);
+              submit(edit);
             }}
           >
             <h2>
-              {edit.version ? "Edit" : "New"} {edit.kind.toLowerCase()}
+              {linkOnly?'Add links · '+d.name:(edit.version?'Edit ':'New ')+edit.kind.toLowerCase()}
             </h2>
-            {edit.client && (
+            {!linkOnly&&edit.client && (
               <label>
                 Client
                 <select
@@ -1042,7 +1067,7 @@ const section=Object.keys(sections).find(k=>sections[k].includes(page))||'Client
                 </select>
               </label>
             )}
-            {forms[edit.kind].split(" ").map((k) => (
+            {!linkOnly&&forms[edit.kind].split(" ").map((k) => (
               <label key={k}>
                 {label(k)}
                 {k === "pinned" ? (
@@ -1151,18 +1176,21 @@ const section=Object.keys(sections).find(k=>sections[k].includes(page))||'Client
                 )}
               </label>
             ))}
-            {notice}
-            <section>
+{edit.kind==='Content'&&(!edit.version||linkOnly)&&<>
+ {!linkOnly&&<label>Media and thumbnail<input type="file" multiple accept="image/png,image/jpeg,image/webp,video/mp4,video/webm,video/quicktime" onChange={e=>attach(Array.from(e.target.files||[]))}/></label>}
+ <Links links={links} set={setLinks}/></>}
+ {notice}
+ <section>
               <button
                 type="button"
                 onClick={() => {
-                  open(null);
+                  if(!busy)open(null);
                   err("");
                 }}
               >
                 Cancel
               </button>
-              <button className="primary">Save</button>
+              <button disabled={busy} className="primary">{busy?"Saving…":"Save"}</button>
             </section>
           </form>
         </dialog>

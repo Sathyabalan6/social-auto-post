@@ -27,3 +27,15 @@
 .platforms span{padding:2px 5px;border:1px solid var(--line);border-radius:6px;font-size:11px;max-width:100%;background:var(--panel)}
 .days.Month>div>button:first-child{font-size:13px;border:0;padding:4px}
 @media(max-width:950px){.weekday{display:none}.days>div{min-height:0;margin-bottom:4px}}
+.details{width:min(640px,94vw);overflow-wrap:anywhere}
+.details>img,.details video{display:block;background:var(--bg);margin:16px auto;max-height:42vh;object-fit:contain;width:100%;border-radius:12px}
+.details h2{margin-top:12px}.details h4{margin:10px 0 0;color:var(--dim);font-size:13px}.details p{margin:3px 0 12px}
+.postLine,.linkForm{border-top:1px solid var(--line);padding:10px 0}
+.postLine small{display:block}.postLine a{margin-left:auto}
+.recordTitle{font:inherit;letter-spacing:inherit;padding:0;border:0;text-align:left;overflow-wrap:anywhere}
+fieldset{border:1px solid var(--line);border-radius:12px;min-width:0;margin:12px 0}
+.linkForm{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:6px}
+.linkForm label{margin:2px 0}
+.linkForm label:last-of-type{grid-column:1/-1}
+.linkForm button{grid-column:1/-1;justify-self:end;font-size:13px}
+@media(max-width:500px){.linkForm{display:block}}

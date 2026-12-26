@@ -102,7 +102,7 @@ test(
       day + "-04T10:00",
     );
     await plan.click();
-    await click("Cancel");
+    await click("Close");
     await page.locator(".days>div").nth(4).getByRole("button").first().click();
     await page.getByRole("heading", { name: "New task" }).waitFor();
     await click("Cancel");
@@ -113,7 +113,7 @@ test(
     await page.keyboard.press("Control+k");
     await page.keyboard.type("Review");
     await click("Note · Review");
-    await click("Cancel");
+    await click("Close");
     await click("Tasks & notes");await click("Notes");
     await page.getByText("<script>bad()</script>").waitFor();
     const document = await require("pdf-lib").PDFDocument.create();

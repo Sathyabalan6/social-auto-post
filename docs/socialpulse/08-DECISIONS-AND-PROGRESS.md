@@ -128,3 +128,6 @@ Verified a private SQLite backup and 10 registered media files including preview
 
 ## Phase 8.2
 npm run build and node --test checks/workspace.test.js checks/flows.test.js passed 2/2. Verified one three-platform reel, another same-title reel, different-date posts, client isolation, master calendar, Reel filter, timeline history and preservation of all six publication records. Raw event feed remains unchanged for reminder and sync workers.
+
+## Phase 8.3
+npm run build and node --test checks/workspace.test.js passed. Chrome submitted one creative with three links, verified all three link destinations in a read-only panel and one calendar card. Atomic records use the existing validated batch endpoint. Optional media uploads follow record commit, with separate error handling. Multi-link creation requires a connected local backend. Approval history stays on the timeline.
