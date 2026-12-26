@@ -1,3 +1,4 @@
+import { ProfileList } from "./SocialProfiles";
 import React from "react";
 import { Account } from "./Payments";
 import { today } from "./Agenda";
@@ -249,7 +250,6 @@ export function Workspace({
               "phone",
               "email",
               "website",
-              "handles",
               "description",
               "services",
               "colors",
@@ -259,11 +259,7 @@ export function Workspace({
               (k) =>
                 d[k] && (
                   <p key={k}>
-                    <small>
-                      {k === "handles"
-                        ? "Social profiles"
-                        : k[0].toUpperCase() + k.slice(1)}
-                    </small>
+                    <small>{k[0].toUpperCase() + k.slice(1)}</small>
                     <br />
                     {String(d[k])
                       .split("\n")
@@ -282,6 +278,7 @@ export function Workspace({
                   </p>
                 ),
             )}
+            <ProfileList text={d.handles} edit={() => edit(client)} />
           </article>
           <article>
             <h2>Monthly targets</h2>

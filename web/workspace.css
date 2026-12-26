@@ -344,3 +344,22 @@ header {
     padding: 12px;
   }
 }
+
+.socialEntry {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1.6fr) auto;
+  gap: 6px;
+  margin: 12px 0;
+}
+.socialEntry > * {
+  min-width: 0;
+}
+@media (max-width: 540px) {
+  .socialEntry {
+    grid-template-columns: minmax(0, 1fr) auto;
+  }
+  .socialEntry input {
+    grid-column: 1 / -1;
+    grid-row: 2;
+  }
+}

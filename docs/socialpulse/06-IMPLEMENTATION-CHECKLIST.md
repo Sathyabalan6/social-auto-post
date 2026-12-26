@@ -129,3 +129,6 @@ Status: **in progress**. This is the master backlog and definition of done, not 
 - [x] Record a standalone receipt with client, date, method, rupee amount and purpose.
 - [x] Optionally schedule the next payment and apply partial or full receipts against open balances.
 - [x] Verify inline errors, currency conversion, linked payments, reload and client isolation.
+
+## Client social profiles
+- [x] Support multiple platforms and accounts per client. Verify existing links and new entries survive save and reload in a mobile browser.
