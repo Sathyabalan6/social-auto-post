@@ -164,3 +164,7 @@ Status: **in progress**. This is the master backlog and definition of done, not 
 - [x] Keep payment amounts and actions intact alongside long descriptions.
 - [x] Attach and retrieve payment proof separately from creative media.
 - [x] Test desktop and mobile payment history, image and PDF downloads, and rejected attachments. All 21 tests, build and lint passed. Verified saved records and file metadata against the backup after restart.
+
+## Phase 9 · Protect payment ownership and money entry
+- [x] Lock linked clients, clear unrelated receipt inputs and preview remaining balances.
+- [x] Keep stored minor units intact, enter campaign budgets in major units, reject invalid metric values and distinguish exports from backups. Five checks passed.

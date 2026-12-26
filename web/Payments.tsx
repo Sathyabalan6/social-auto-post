@@ -463,11 +463,22 @@ export function PaymentForm({ row, rows, cancel, submit, error }: FormProps) {
         Client
         <select
           name="client"
-          disabled={!!row.version}
+          disabled={!!row.version || !!d.bill}
           value={client}
           onChange={(e) => {
             select(e.target.value);
             link("");
+            value("");
+            purpose("");
+            code("INR");
+            mode("");
+            plan(false);
+            estimate("");
+            reason("");
+            due("");
+            chooseProof(undefined);
+            if (proofInput.current) proofInput.current.value = "";
+            warn({});
           }}
         >
           <option value="">Choose client</option>
@@ -579,6 +590,12 @@ export function PaymentForm({ row, rows, cancel, submit, error }: FormProps) {
             </select>
           </label>
         </details>
+      )}
+      {linked && (
+        <p>
+          Remaining after this payment ·{" "}
+          {money(Math.max(0, linked.balance - parseAmount(amount)), currency)}
+        </p>
       )}
       {received && !row.version && (
         <label>

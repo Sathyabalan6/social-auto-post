@@ -319,7 +319,7 @@ export function Importer({ api, rows, load }: Props) {
           : Papa.parse<string[]>(await file.text(), { skipEmptyLines: true })
               .data;
         const [keys, ...body] = table;
-        batch = body.map((line) => {
+        batch = body.map((line, index) => {
           const entry = Object.fromEntries(
             keys.map((k, i) => [String(k).trim(), line[i]]),
           );
@@ -331,11 +331,21 @@ export function Importer({ api, rows, load }: Props) {
             day: day instanceof Date ? day.toISOString().slice(0, 10) : day,
             provenance,
           };
-          for (const k of ["views", "reach", "likes", "shares"])
-            data[k] =
-              entry[k] == null || String(entry[k]).trim() === ""
-                ? null
-                : Number(entry[k]);
+          for (const k of ["views", "reach", "likes", "shares"]) {
+            const raw = String(entry[k] ?? "").trim();
+            if (
+              raw &&
+              (!/^\d+$/.test(raw) || !Number.isSafeInteger(Number(raw)))
+            )
+              throw Error(
+                "Row " +
+                  (index + 2) +
+                  " · " +
+                  k +
+                  " must be a whole number or blank.",
+              );
+            data[k] = raw ? Number(raw) : null;
+          }
           return {
             id: crypto.randomUUID(),
             op: crypto.randomUUID(),
@@ -375,8 +385,10 @@ export function Importer({ api, rows, load }: Props) {
         Export all private records (JSON)
       </button>
       <p>
-        New JSON records or performance CSV/XLSX. Use client and content IDs
-        from the export. Columns
+        Records only. This export excludes media, receipts and history. It
+        cannot restore a workspace. Import adds new records only. New JSON
+        records or performance CSV/XLSX. Use client and content IDs from the
+        export. Columns
       </p>
       <code>
         client,content,platform,day,provenance,views,reach,likes,shares

@@ -16,7 +16,7 @@ import { Google } from "./Google";
 import * as vault from "./offline";
 if ("serviceWorker" in navigator) navigator.serviceWorker.register("/sw.js");
 import { Reports, Importer } from "./Reports";
-import { Payments, PaymentForm } from "./Payments";
+import { Payments, PaymentForm, money } from "./Payments";
 import { Home } from "./Home";
 import { Detail, Links, entry, type Entry } from "./Creative";
 import { Agenda, today } from "./Agenda";
@@ -90,7 +90,7 @@ const labels: Record<string, string> = {
   colors: "Brand colours",
   color: "Calendar colour",
   amount: "Amount in minor units (paise for INR)",
-  budget: "Budget in minor units",
+  budget: "Campaign budget",
   currency: "Currency code (INR, USD, …)",
   bill: "Obligation",
   lead: "Remind minutes before (default 30)",
@@ -339,7 +339,11 @@ function App() {
         (kind === "Task" && data.checklist)
           ? null
           : scope || clients.find((r) => !r.data.archived)?.id || null,
-      data: { color: undefined, ...data },
+      data: {
+        color: undefined,
+        ...(kind === "Campaign" ? { currency: "INR", status: "Planned" } : {}),
+        ...data,
+      },
     });
   }
   async function save(r: Row) {
@@ -1380,9 +1384,11 @@ function App() {
                             : r.kind === "Task" &&
                                 ["planned", "completed"].includes(k)
                               ? taskTime(String(v))
-                              : choices[k]
-                                ? rows.find((o) => o.id === v)?.data.name
-                                : String(v)}
+                              : k === "budget"
+                                ? money(Number(v), r.data.currency)
+                                : choices[k]
+                                  ? rows.find((o) => o.id === v)?.data.name
+                                  : String(v)}
                         </p>
                       ))}
                   {["Content", "Note"].includes(page) && (
@@ -1799,6 +1805,39 @@ function App() {
                                     }
                                   }}
                                 />
+                              </>
+                            ) : k === "budget" ? (
+                              <>
+                                <input
+                                  name="budget"
+                                  type="number"
+                                  required
+                                  min="0"
+                                  max="10000000000"
+                                  step="0.01"
+                                  defaultValue={
+                                    d.budget == null ? "" : d.budget / 100
+                                  }
+                                  onChange={(e) =>
+                                    change(
+                                      k,
+                                      e.target.value === ""
+                                        ? undefined
+                                        : Math.round(
+                                            e.target.valueAsNumber * 100,
+                                          ),
+                                    )
+                                  }
+                                />
+                                <small>
+                                  Enter whole currency units and decimals ·{" "}
+                                  {money(
+                                    d.budget || 0,
+                                    /^[A-Z]{3}$/.test(d.currency)
+                                      ? d.currency
+                                      : "INR",
+                                  )}
+                                </small>
                               </>
                             ) : options[k] ? (
                               <select

@@ -284,6 +284,12 @@ function save(db, input) {
   if (!parsed.success) {
     const issue = parsed.error.issues[0];
     const field = String(issue.path[0] || "");
+    if (kind === "Campaign")
+      fail(
+        "Check the campaign " +
+          field +
+          ". Enter the budget in currency units and use a three-letter currency code.",
+      );
     if (kind === "Task")
       fail(
         {

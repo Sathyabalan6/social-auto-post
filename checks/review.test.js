@@ -1,0 +1,70 @@
+const test = require("node:test"),
+  assert = require("node:assert/strict");
+async function fixture(t) {
+  const h = await require("./helper")(t),
+    a = (await h.save("Client", { name: "Alpha" })).id,
+    b = (await h.save("Client", { name: "Beta" })).id;
+  const browser = await require("playwright").chromium.launch({
+    channel: "chrome",
+  });
+  t.after(() => browser.close());
+  const p = await browser.newPage();
+  p.setDefaultTimeout(18000);
+  return {
+    ...h,
+    a,
+    b,
+    p,
+    go: async (k, c = "") => {
+      await p.goto(h.base + "/#" + c + "/" + k);
+    },
+    click: (name) =>
+      p.getByRole("button", { name, exact: true }).first().click(),
+    form: p.locator("dialog[open]"),
+  };
+}
+test("client changes clear payment state, budgets round trip, malformed metrics are blocked", async (t) => {
+  const { a, b, p, go, click, form, save, call } = await fixture(t);
+  await save(
+    "Billing",
+    { name: "Due", amount: 400000, currency: "INR", due: "2025-01-01" },
+    a,
+  );
+  await go("Billing", a);
+  await click("Record received");
+  assert.ok(await form.locator("[name=client]").isDisabled());
+  await click("Cancel");
+  await click("+ Record payment");
+  await form.locator("[name=amount]").fill("4000");
+  await form.locator("[name=client]").selectOption(b);
+  assert.equal(await form.locator("[name=amount]").inputValue(), "");
+  await click("Cancel");
+  await go("Campaign", a);
+  await click("+ New campaign");
+  for (const [field, v] of Object.entries({
+    Name: "Launch",
+    Objective: "Sales",
+    Platform: "IG",
+    Start: "2026-01-01",
+    End: "2026-12-31",
+  }))
+    await form.getByLabel(field, { exact: true }).fill(v);
+  await form.locator("[name=budget]").fill("20000.50");
+  await click("Save");
+  await form.waitFor({ state: "hidden" });
+  assert.equal(
+    (await call("records")).find((r) => r.kind === "Campaign").data.budget,
+    2000050,
+  );
+  await go("Import");
+  await p
+    .locator("input[type=file]")
+    .setInputFiles({
+      name: "check.csv",
+      mimeType: "text/csv",
+      buffer: Buffer.from(
+        "client,content,platform,day,provenance,views\na,b,c,2026-01-01,manual,oops",
+      ),
+    });
+  await p.getByText(/Row 2.*views/).waitFor();
+});

@@ -131,7 +131,7 @@ export function Detail({
             <p>
               {row.kind === "Task" && ["planned", "completed"].includes(k)
                 ? taskTime(String(v))
-                : k === "amount"
+                : k === "amount" || k === "budget"
                   ? money(v, currencyOf(row, rows))
                   : [
                         "workflow",
