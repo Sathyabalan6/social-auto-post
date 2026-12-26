@@ -1,8 +1,9 @@
-import { TaskList } from "./Tasks";
 import { money, currencyOf } from "./Payments";
 import React, { useState, useEffect, useRef } from "react";
 import type { Row, Data } from "./main";
 type Details = {
+  checklist: React.ReactNode;
+  busy: boolean;
   row: Row;
   rows: Row[];
   files: Data[];
@@ -11,7 +12,17 @@ type Details = {
   move: (r: Row) => void;
   link: (r: Row) => void;
 };
-export function Detail({ row, rows, files, close, edit, move, link }: Details) {
+export function Detail({
+  checklist,
+  busy,
+  row,
+  rows,
+  files,
+  close,
+  edit,
+  move,
+  link,
+}: Details) {
   const modal = useRef<HTMLDialogElement>(null);
   const [copied, status] = useState("");
   useEffect(() => {
@@ -99,7 +110,7 @@ export function Detail({ row, rows, files, close, edit, move, link }: Details) {
           ))}
         </>
       )}
-      {d.checklist && <TaskList items={d.checklist} />}
+      {checklist}
       {Object.entries(d)
         .filter(
           ([k, v]) =>
@@ -167,7 +178,7 @@ export function Detail({ row, rows, files, close, edit, move, link }: Details) {
           </p>
         ))}
       <section>
-        <button onClick={() => change(row)}>
+        <button disabled={busy} onClick={() => change(row)}>
           Edit {row.kind.toLowerCase()}
         </button>
         {index >= 0 && siblings.length > 1 && (

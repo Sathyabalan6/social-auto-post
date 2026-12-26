@@ -808,3 +808,23 @@ dialog.taskEditor {
   text-decoration: line-through;
   color: var(--dim);
 }
+
+.checkActions {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  flex-wrap: wrap;
+  margin-top: 14px;
+}
+.checkActions small {
+  color: var(--dim);
+}
+.night .checkActions [role="alert"] {
+  color: #ffadb5;
+}
+.taskList input:disabled {
+  cursor: default;
+}
+.taskList label:has(input:disabled) {
+  cursor: default;
+}

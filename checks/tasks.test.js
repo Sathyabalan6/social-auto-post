@@ -97,3 +97,86 @@ test("personal checklists work without clients and stay out of client views", as
     null,
   );
 });
+test(
+  "calendar popup autosaves individual and bulk changes, rolls back failed writes and reopens",
+  { timeout: 180000 },
+  async (t) => {
+    const { base, save, call } = await require("./helper")(t);
+    const planned =
+      new Date(Date.now() + 19800000).toISOString().slice(0, 10) + "T12:00";
+    const row = await save("Task", {
+      name: "Report checklist",
+      planned,
+      checklist: ["Weekly report", "Monthly report"].map((text) => ({
+        text,
+        done: false,
+      })),
+    });
+    const read = async () =>
+      (await call("records")).find((r) => r.id === row.id);
+    const browser = await require("playwright").chromium.launch({
+      channel: "chrome",
+    });
+    t.after(() => browser.close());
+    const page = await browser.newPage({
+      viewport: { width: 390, height: 800 },
+    });
+    await page.goto(base + "/#/Calendar");
+    await page
+      .locator(".event")
+      .filter({ hasText: "Report checklist" })
+      .first()
+      .click();
+    const popup = page.getByRole("dialog", { name: "Record details" });
+    const first = popup.getByLabel("Weekly report"),
+      last = popup.getByLabel("Monthly report");
+    const mark = popup.getByRole("button", { name: "Mark all complete" });
+    const saved = () => popup.getByText("Saved", { exact: true }).waitFor();
+    await page.route("**/api/records", (route) =>
+      route.request().method() === "POST"
+        ? route.fulfill({
+            status: 409,
+            json: { error: "Record changed. Reload before editing." },
+          })
+        : route.continue(),
+    );
+    await first.click();
+    await popup
+      .getByRole("alert")
+      .filter({ hasText: /Record changed/ })
+      .waitFor();
+    assert.equal(await first.isChecked(), false);
+    await page.unroute("**/api/records");
+    await first.check();
+    await saved();
+    assert.deepEqual(
+      (await read()).data.checklist.map((item) => item.done),
+      [true, false],
+    );
+    await mark.click();
+    await popup.getByText("Checklist · 2 of 2 done").waitFor();
+    await saved();
+    const finished = await read();
+    assert.ok(finished.data.completed);
+    assert.equal(finished.version, row.version + 2);
+    assert.equal(await mark.count(), 0);
+    await page.reload();
+    await page
+      .locator(".event")
+      .filter({ hasText: "Report checklist" })
+      .first()
+      .click();
+    assert.ok(await last.isChecked());
+    await last.uncheck();
+    await saved();
+    assert.ok(!(await read()).data.completed);
+    await mark.waitFor();
+    await page.context().setOffline(true);
+    await mark.click();
+    await popup.getByText(/Sync pending/).waitFor();
+    assert.ok(!(await read()).data.completed);
+    await page.context().setOffline(false);
+    await saved();
+    assert.ok((await read()).data.completed);
+  },
+);

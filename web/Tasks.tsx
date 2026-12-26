@@ -122,46 +122,95 @@ export function ChecklistEditor({
 }
 
 export function TaskList({
-  items,
-  toggle,
+  row,
+  save,
   disabled,
+  queued,
+  error,
 }: {
-  items: Item[];
-  toggle?: (i: number) => Promise<void>;
-  disabled?: boolean;
+  row: Row;
+  save: (row: Row) => Promise<void>;
+  disabled: boolean;
+  queued: boolean;
+  error: string;
 }) {
-  const [pending, setPending] = useState<{
-    items: Item[];
-    index: number;
+  const items: Item[] = row.data.checklist;
+  const [attempt, setAttempt] = useState<{
+    version: number;
+    next: Item[];
+    waiting: boolean;
   } | null>(null);
+  const waiting = attempt?.waiting;
+  const displayed =
+    attempt?.waiting && attempt.version === row.version ? attempt.next : items;
+  const locked = disabled || !!waiting || !!row.data.archived;
+  const done = items.filter((item) => item.done).length;
+  async function update(index?: number) {
+    if (locked) return;
+    const next = items.map((item, i) =>
+      index == null
+        ? { ...item, done: true }
+        : i === index
+          ? { ...item, done: !item.done }
+          : item,
+    );
+    const request = { version: row.version, next };
+    setAttempt({ ...request, waiting: true });
+    try {
+      await save(withItems(row, next));
+    } finally {
+      setAttempt({ ...request, waiting: false });
+    }
+  }
+  const failed = attempt && !waiting && attempt.version === row.version;
   return (
     <div className="taskList">
       <strong aria-live="polite">
-        Checklist · {items.filter((i) => i.done).length} of {items.length} done
+        Checklist · {done} of {items.length} done
       </strong>
-      {items.map((item, i) => (
+      {displayed.map((item, i) => (
         <label key={i}>
           <input
             type="checkbox"
-            checked={
-              pending?.items === items && pending.index === i
-                ? !item.done
-                : item.done
-            }
-            disabled={!toggle || disabled || !!pending}
-            onChange={async () => {
-              if (!toggle) return;
-              setPending({ items, index: i });
-              try {
-                await toggle(i);
-              } finally {
-                setPending(null);
-              }
-            }}
+            checked={item.done}
+            disabled={locked}
+            onChange={() => update(i)}
           />
           <span>{item.text}</span>
         </label>
       ))}
+      <div className="checkActions">
+        {!row.data.archived && done < items.length && (
+          <button
+            type="button"
+            className="primary"
+            disabled={locked}
+            onClick={() => update()}
+          >
+            Mark all complete
+          </button>
+        )}
+        {failed ? (
+          <span role="alert">
+            {error ||
+              "Could not verify this change. Reload the task before retrying."}
+          </span>
+        ) : (
+          <small role="status">
+            {waiting
+              ? "Saving…"
+              : queued
+                ? "Saved on this device · Sync pending"
+                : row.data.archived
+                  ? "Archived"
+                  : attempt
+                    ? "Saved"
+                    : done === items.length
+                      ? "Completed"
+                      : "Changes save automatically"}
+          </small>
+        )}
+      </div>
     </div>
   );
 }

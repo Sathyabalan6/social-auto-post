@@ -370,6 +370,27 @@ function App() {
       report(e as Error);
     }
   }
+  function checklistFor(row: Row) {
+    if (row.kind !== "Task" || !row.data.checklist) return null;
+    return (
+      <TaskList
+        row={row}
+        disabled={busy}
+        queued={pending.some((op) => op.id === row.id)}
+        error={error}
+        save={async (next) => {
+          if (busy) return;
+          err("");
+          saving(true);
+          try {
+            await save(next);
+          } finally {
+            saving(false);
+          }
+        }}
+      />
+    );
+  }
   function view(r: Row) {
     if (!r) return;
     if (r.kind === "Client") go("Client", r.id);
@@ -1252,30 +1273,7 @@ function App() {
                         : "Personal"}
                     </small>
                   )}
-                  {page === "Task" && r.data.checklist && (
-                    <TaskList
-                      items={r.data.checklist}
-                      disabled={busy || arch}
-                      toggle={async (index) => {
-                        if (busy) return;
-                        saving(true);
-                        try {
-                          await save(
-                            withItems(
-                              r,
-                              r.data.checklist.map((item: Item, i: number) =>
-                                i === index
-                                  ? { ...item, done: !item.done }
-                                  : item,
-                              ),
-                            ),
-                          );
-                        } finally {
-                          saving(false);
-                        }
-                      }}
-                    />
-                  )}
+                  {checklistFor(r)}
                   {page !== "Content" &&
                     Object.entries(r.data)
                       .filter(
@@ -1467,8 +1465,11 @@ function App() {
                         Complete
                       </button>
                     )}
-                  <button onClick={() => open(r)}>Edit</button>{" "}
+                  <button disabled={busy} onClick={() => open(r)}>
+                    Edit
+                  </button>{" "}
                   <button
+                    disabled={busy}
                     onClick={() =>
                       save({ ...r, data: { ...r.data, archived: !arch } })
                     }
@@ -1502,6 +1503,8 @@ function App() {
       {focused && (
         <Detail
           key={focused.id}
+          checklist={checklistFor(focused)}
+          busy={busy}
           row={focused}
           rows={rows}
           files={files}

@@ -147,3 +147,14 @@ Status: **in progress**. This is the master backlog and definition of done, not 
 - [x] Start a checklist with five rows, allow additional items and show saved progress on task cards. Complete on the final tick and reopen on uncheck.
 - [x] Verify task creation, validation, reload, completion and reopening in an isolated mobile browser. Check calendar events and existing linked tasks.
 - [x] Allow personal checklists without a client. Verify creation, persistence, global events and client isolation in a temporary workspace.
+
+## Checklist popup
+- [x] Share direct checkbox updates and Mark all complete between task cards and details. Keep archived checklists read-only.
+- [x] Show saving, saved, queued and failed states. Verify rollback, reload, reopening and offline replay from a calendar popup in a temporary workspace. All 19 tests passed.
+
+### Review findings for later
+- [ ] Combine same-day planned and completed task events on the calendar while keeping timeline history.
+- [ ] Sort tasks by completion and planned date instead of workflow position.
+- [ ] Provide completion and reopening controls for ordinary tasks inside details.
+- [ ] Replace the disabled optional client selector on saved checklists with a clear ownership label.
+- [ ] Format task timestamps consistently and show checklist counts on calendar cards.
