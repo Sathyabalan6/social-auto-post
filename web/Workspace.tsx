@@ -1,0 +1,44 @@
+import React from 'react'
+import {today} from './Agenda'
+import type {Row,Data} from './main'
+export const sections:Record<string,string[]>={Dashboard:['Dashboard'],Clients:['Client','Timeline','Contract','Target','Campaign','Billing','Payment'],Calendar:['Calendar','Festival'],Content:['Content','Publication'],Media:['Media'],'Tasks & notes':['Task','Note','Reminder'],Reports:['Analytics','Metric'],Settings:['Workflow','Import']}
+export const clientPages=['Client','Timeline','Calendar','Content','Media','Note','Task','Reminder','Campaign','Billing','Analytics']
+export const title=(p:string)=>({Client:'Overview',Note:'Notes',Task:'Tasks',Reminder:'Reminders',Campaign:'Campaigns',Contract:'Contracts',Target:'Targets',Metric:'Metrics',Payment:'Payments',Publication:'Publications'} as Record<string,string>)[p]||p
+type Props={client:Row,rows:Row[],files:Data[],summary:Data,go:(p:string,c?:string)=>void,edit:(r:Row)=>void,view:(r:Row)=>void,add:(p:string)=>void}
+export function Avatar({client}:{client:Row}){
+ const d=client.data
+ return d.logo?<img className="avatar" src={d.logo} alt=""/>:<span className="avatar" style={{background:d.color||'var(--blue)'}}>{d.name.trim().split(/\s+/).slice(0,2).map((s:string)=>s[0]).join('').toUpperCase()}</span>
+}
+export function Directory({list,rows,go,arch,archive}:{list:Row[],rows:Row[],go:Props['go'],arch:boolean,archive:(v:boolean)=>void}){
+ return <><label><input type="checkbox" checked={arch} onChange={e=>archive(e.target.checked)}/> Archived clients</label>
+ <div className="grid">{list.map(c=>{
+ const owned=rows.filter(r=>r.client===c.id&&!r.data.archived)
+ return <a className="clientTile" key={c.id} href={'#'+c.id+'/Client'} onClick={e=>{if(!e.ctrlKey&&!e.metaKey){e.preventDefault();go('Client',c.id)}}}>
+ <Avatar client={c}/><h2>{c.data.name}</h2><p>{c.data.industry||c.data.contact}</p>
+ <small>{owned.filter(r=>r.kind==='Content').length} creatives · {owned.filter(r=>r.kind==='Publication'&&r.data.outcome==='Published').length} publications</small>
+ <span>Open workspace  →</span></a>})}</div>{!list.length&&<p>{arch?'No archived clients.':'No matching clients. Add a client or clear the search.'}</p>}</>
+}
+export function Workspace({client,rows,files,summary,go,edit,view,add,archive}:{archive:()=>void}&Props){
+ const d=client.data
+ const local=rows.filter(r=>r.client===client.id&&!r.data.archived)
+ const works=local.filter(r=>r.kind==='Content')
+ const links=local.filter(r=>r.kind==='Publication'&&r.data.outcome==='Published')
+ const ids=new Set(links.map(r=>r.data.content))
+ const assets=files.filter(f=>f.client===client.id)
+ const targets=(summary.targets||[]).filter((t:Data)=>t.client===client.id&&t.data.month===today().slice(0,7))
+ const recent=works.map(r=>({r,day:links.filter(l=>l.data.content===r.id).map(l=>l.data.actual).sort().at(-1)||''})).sort((a,b)=>b.day.localeCompare(a.day))
+ const tasks=local.filter(r=>r.data.planned&&!r.data.completed&&!ids.has(r.id)).sort((a,b)=>a.data.planned.localeCompare(b.data.planned))
+ return <div className="workspace">
+ <section><h2>Overview</h2><button onClick={()=>edit(client)}>Edit profile</button><button className="primary" onClick={()=>add('Content')}>+ Add creative</button></section>
+ <div className="numbers">{[[works.length,'Creatives','Content'],[ids.size,'Published creatives','Content'],[links.length,'Platform posts','Publication'],[assets.length,'Media files','Media']].map(([value,label,p])=><button key={label} onClick={()=>go(String(p))}><small>{label}</small><strong>{value}</strong></button>)}</div>
+ <div className="columns"><div>
+ <article><section><h2>Recent creatives</h2><button onClick={()=>go('Content')}>View all</button></section>
+ {!recent.length&&<p>No creatives yet.</p>}
+ {recent.slice(0,5).map(({r,day})=>{const f=assets.find(f=>f.record===r.id&&f.mime!=='application/pdf')
+ return <button key={r.id} className="workRow" onClick={()=>view(r)}>{f?<img alt="" src={'/api/files/'+f.id+'?preview=1'}/>:<span className="missing">{r.data.type}</span>}<span>{r.data.name}<small>{day?day.slice(0,10)+' · '+links.filter(l=>l.data.content===r.id).map(l=>l.data.platform).join(' / '):'No publication recorded'}</small></span></button>})}</article>
+ <article><section><h2>Work due</h2><button onClick={()=>go('Calendar')}>Calendar</button></section>{!tasks.length&&<p>No outstanding scheduled work.</p>}{tasks.slice(0,5).map(r=><button key={r.id} className="workRow" onClick={()=>view(r)}>{r.data.name} · {r.data.planned.replace('T',' ')}</button>)}</article></div>
+ <div><article><h2>Client details</h2>{['industry','contact','phone','email','website','handles','description','services','colors','fonts','guidelines'].map(k=>d[k]&&<p key={k}><small>{k==='handles'?'Social profiles':k[0].toUpperCase()+k.slice(1)}</small><br/>{String(d[k]).split('\n').map((v,i)=><span key={i}>{/^https?:\/\/\S+$/.test(v)?<a href={v} target="_blank" rel="noreferrer">{v}</a>:v}<br/></span>)}</p>)}</article>
+ <article><h2>Monthly targets</h2>{targets.length===0&&<p>No targets set for {today().slice(0,7)}.</p>}{targets.map((t:Data)=><p key={t.id}>{t.data.type} · {t.count}/{t.data.quantity} <progress max={t.data.quantity||1} value={t.count}/></p>)}<button onClick={()=>go('Target')}>Manage targets</button></article>
+ <article><h2>Account</h2>{(summary.bills||[]).filter((b:Data)=>b.client===client.id).map((b:Data)=><p key={b.id}>{b.data.name} · {b.data.currency} {(b.balance/100).toFixed(2)} due</p>)}<button onClick={()=>go('Contract')}>Contracts</button> <button onClick={()=>go('Billing')}>Billing</button></article>
+ <button onClick={archive}>{d.archived?'Restore client':'Archive client'}</button></div></div></div>
+}

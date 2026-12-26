@@ -114,7 +114,7 @@ test(
     await page.keyboard.type("Review");
     await click("Note · Review");
     await click("Cancel");
-    await click("Note");
+    await click("Tasks & notes");await click("Notes");
     await page.getByText("<script>bad()</script>").waitFor();
     const document = await require("pdf-lib").PDFDocument.create();
     document.addPage();
@@ -135,7 +135,7 @@ test(
     await click("Media");
     await page.locator("main select").last().selectOption("application");
     await page.getByText("brief.pdf").waitFor();
-    await click("Import");
+    await click("Settings");await click("Import");
     for (const ext of ["csv", "xlsx"]) {
       const table = [
         ["client", "content", "platform", "day", "provenance", "views"],
@@ -178,7 +178,7 @@ test(
       require("node:fs").readFileSync(await (await download).path(), "utf8"),
     );
     assert.ok(exported.some((r) => r.data.name === "Batch client"));
-    await click("Analytics");
+    await click("Reports");
     await page.getByText("Arrange report cards").click();
     await page.getByLabel("Active clients").uncheck();
     await page.getByRole("button", { name: "Move up" }).nth(1).click();

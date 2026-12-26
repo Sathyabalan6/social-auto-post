@@ -6,8 +6,10 @@ import * as vault from "./offline";
 if ("serviceWorker" in navigator) navigator.serviceWorker.register("/sw.js");
 import { Reports, Importer } from "./Reports";
 import { Agenda, today } from "./Agenda";
-type Data = Record<string, any>;
-type Row = {
+import {Directory,Workspace,Avatar,sections,title,clientPages} from "./Workspace"
+import "./workspace.css"
+export type Data = Record<string, any>;
+export type Row = {
   kind: string;
   id: string;
   client: string | null;
@@ -16,7 +18,7 @@ type Row = {
   created?: string;
 };
 const tabs = [
-  "Client",
+  "Dashboard","Client",
   "Analytics",
   "Timeline",
   "Calendar",
@@ -236,7 +238,7 @@ function App() {
     if (edit) dialog.current?.showModal();
   }, [edit]);
   function go(p: string, c = scope) {
-    tab(p);
+    window.scrollTo(0,0);tab(p);
     select(c);
     archive(false);
     search("");
@@ -246,7 +248,7 @@ function App() {
   useEffect(() => {
     function route() {
       const [c, p] = location.hash.slice(1).split("/");
-      if (tabs.includes(p)) {
+      archive(false);search("");window.scrollTo(0,0);if(!location.hash){tab("Client");select("");return}if (tabs.includes(p)) {
         tab(p);
         select(c);
       }
@@ -296,7 +298,8 @@ function App() {
       report(e as Error);
     }
   }
-  const list = rows
+  function view(r:Row){if(r.kind==='Client')go('Client',r.id);else open(r)}
+ const list = rows
     .filter(
       (r) =>
         r.kind === page &&
@@ -436,7 +439,9 @@ function App() {
         )}
       </main>
     );
-  const d = edit?.data || {};
+const section=Object.keys(sections).find(k=>sections[k].includes(page))||'Clients'
+ const related=current?Array.from(new Set([...clientPages,...(sections[section]||[]).filter(p=>!['Workflow','Import','Dashboard'].includes(p)), 'Target','Contract','Payment','Publication','Metric','Festival'])):sections[section]
+ const d = edit?.data || {};
   function change(k: string, v: any) {
     if (edit) open({ ...edit, data: { ...d, [k]: v } });
   }
@@ -444,50 +449,8 @@ function App() {
     <div className={dark ? "shell night" : "shell"}>
       <aside>
         {brand}
-        <select
-          className="mobileMenu"
-          aria-label="Go to section"
-          value={page}
-          onChange={(e) => go(e.target.value)}
-        >
-          {tabs.map((p) => (
-            <option key={p} value={p}>
-              {p === "Client" ? (scope ? "Overview" : "Clients") : p}
-            </option>
-          ))}
-        </select>
-        <nav>
-          {tabs.map((p) => (
-            <button key={p} aria-current={page === p} onClick={() => go(p)}>
-              <span aria-hidden="true" className="symbol">
-                {
-                  [
-                    "◉",
-                    "↳",
-                    "▦",
-                    "✓",
-                    "✧",
-                    "▤",
-                    "↗",
-                    "▧",
-                    "≡",
-                    "◎",
-                    "◷",
-                    "▣",
-                    "◫",
-                    "▥",
-                    "↙",
-                    "⌁",
-                    "◒",
-                    "⇅",
-                    "⚙",
-                  ][tabs.indexOf(p)]
-                }
-              </span>
-              {p === "Client" ? (scope ? "Overview" : "Clients") : p}
-            </button>
-          ))}
-        </nav>
+<select className="mobileMenu" aria-label="Go to section" value={section} onChange={e=>go(sections[e.target.value][0],'')}>{Object.keys(sections).map(k=><option key={k}>{k}</option>)}</select>
+ <nav>{Object.entries(sections).map(([key,group],i)=><button key={key} aria-current={current?key==='Clients':section===key} onClick={()=>go(group[0],'')}><span className="symbol" aria-hidden="true">{['⌂','◉','▦','▤','▧','✓','◫','⚙'][i]}</span>{key}</button>)}</nav>
         <footer>
           <button
             onClick={() => {
@@ -530,7 +493,7 @@ function App() {
               key={r.id}
               onClick={() => {
                 palette.current?.close();
-                open(r);
+                view(r);
               }}
             >
               {r.kind} · {r.data.name}
@@ -557,7 +520,7 @@ function App() {
           <select
             aria-label="Client scope"
             value={scope}
-            onChange={(e) => go(page, e.target.value)}
+            onChange={(e) => go(["Dashboard","Workflow","Import"].includes(page)?"Client":page,e.target.value)}
           >
             <option value="">All clients</option>
             {clients.map((r) => (
@@ -636,7 +599,7 @@ function App() {
               )
               .slice(0, 25)
               .map((r) => (
-                <button key={r.id} onClick={() => open(r)}>
+                <button key={r.id} onClick={() => view(r)}>
                   {r.kind} · {r.data.name}
                 </button>
               ))}
@@ -651,7 +614,9 @@ function App() {
           }{" "}
           unread
         </button>
-        {page === "Reminder" && (
+{current&&<><button onClick={()=>go('Client','')}>← All clients</button><div className="profile"><Avatar client={current}/><div><h1>{current.data.name}</h1><small>{current.data.archived?'Archived · ':''}{current.data.industry}</small></div></div></>}
+ {related.length>1&&<div className="subnav">{related.map(p=><button key={p} aria-current={page===p} onClick={()=>go(p)}>{p==='Client'&&!current?'Directory':title(p)}</button>)}</div>}
+ {page === "Reminder" && (
           <details>
             <summary>Report preparation</summary>
             {["Weekly", "Monthly"].map((period) => (
@@ -724,16 +689,8 @@ function App() {
             <p>Enter regional and movable dates from your approved calendar.</p>
           </details>
         )}
-        <small className="context">{current?.data.name || "Workspace"}</small>
-        <section>
-          <h1>{page === "Client" ? (scope ? "Overview" : "Clients") : page}</h1>
-          {forms[page] && (
-            <button className="primary" onClick={() => add()}>
-              + New {page.toLowerCase()}
-            </button>
-          )}
-        </section>
-        {page === "Analytics" ? (
+{!(page==='Client'&&current)&&<section><h1>{page==='Client'?'Clients':title(page)}</h1>{forms[page]&&<button className="primary" onClick={()=>add()}>+ New {page.toLowerCase()}</button>}</section>}
+ {scope&&!current?<p>Client not found.</p>:page==='Client'?current?<Workspace client={current} {...{rows,files,summary,go,view,add}} edit={open} archive={()=>save({...current,data:{...current.data,archived:!current.data.archived}})}/>:<Directory {...{list,rows,go,arch,archive}}/>:page==='Analytics'||page==='Dashboard'?(
           <Reports {...{ api, rows, scope, files, events, load }} />
         ) : page === "Import" ? (
           <Importer {...{ api, rows, scope, files, events, load }} />
@@ -895,23 +852,6 @@ function App() {
                             : String(v)}
                       </p>
                     ))}
-                  {page === "Client" && (
-                    <section>
-                      {["Content", "Publication", "Media"].map((kind) => (
-                        <button key={kind} onClick={() => go(kind, r.id)}>
-                          {kind} ·{" "}
-                          {kind === "Media"
-                            ? files.filter((f) => f.client === r.id).length
-                            : rows.filter(
-                                (o) =>
-                                  o.client === r.id &&
-                                  o.kind === kind &&
-                                  !o.data.archived,
-                              ).length}
-                        </button>
-                      ))}
-                    </section>
-                  )}
                   {["Content", "Note"].includes(page) && (
                     <>
                       {files.filter((f) => f.record === r.id).map(preview)}
@@ -1043,14 +983,6 @@ function App() {
                       Complete
                     </button>
                   )}
-                  {page === "Client" && !scope && (
-                    <button
-                      className="primary"
-                      onClick={() => go("Client", r.id)}
-                    >
-                      Open workspace
-                    </button>
-                  )}{" "}
                   <button onClick={() => open(r)}>Edit</button>{" "}
                   <button
                     onClick={() =>

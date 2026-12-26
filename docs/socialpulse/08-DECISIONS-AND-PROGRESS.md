@@ -122,3 +122,6 @@ Correction to dependency note: idb-keyval is Apache 2.0. See package lock. All t
 ## Operator decision • password-free local access
 The operator requested direct access for personal use. This supersedes login and password requirements in earlier specifications. Anyone able to access the local server on the computer can use the workspace. Keep the loopback listener, same-origin checks and automatic HTTP-only session. Existing key material is retained for offline cache compatibility. New workspaces get random key material. No password setup, login or logout. Google authorization remains separate.
 npm run build passed. npm test 11/11 passed on synthetic workspaces, including direct browser entry, reload, offline replay, protected file routes and cross-origin rejection.
+
+## Phase 8.1
+Verified a private SQLite backup and 10 registered media files including previews before work. No production migration. Client URLs keep existing IDs. npm run build and node --test checks/browser.test.js checks/flows.test.js passed 2/2. Chrome opened the dedicated profile, edited only through Edit profile and reloaded the scoped route offline and online. Separate two-client checks follow.

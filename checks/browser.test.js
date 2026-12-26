@@ -17,7 +17,7 @@ test("desktop and mobile client flow", { timeout: 90000 }, async (t) => {
   await click("+ New client");
   await page.getByLabel("Name", { exact: true }).fill("Studio");
   await click("Save");
-  await click("Open workspace");
+  await page.getByRole("link",{name:/Studio/}).click();
   await page.getByRole("heading", { name: "Overview" }).waitFor();
   for (const width of [1240, 375]) {
     await page.setViewportSize({ width, height: 800 });
@@ -75,7 +75,7 @@ test("desktop and mobile client flow", { timeout: 90000 }, async (t) => {
   await click("Overview");
   await page.evaluate(() => navigator.serviceWorker.ready.then(() => true));
   await page.context().setOffline(true);
-  await click("Edit");
+  await click("Edit profile");
   await page.getByLabel("Name", { exact: true }).fill("Offline studio");
   await click("Save");
   await page.getByText(/1 pending/).waitFor();
@@ -89,7 +89,7 @@ test("desktop and mobile client flow", { timeout: 90000 }, async (t) => {
   );
   assert.equal(require("../src/store").get(db, client).version, 2);
   await page.context().setOffline(true);
-  await click("Edit");
+  await click("Edit profile");
   await page.getByLabel("Name", { exact: true }).fill("Local change");
   await click("Save");
   await page.getByText(/1 pending/).waitFor();
