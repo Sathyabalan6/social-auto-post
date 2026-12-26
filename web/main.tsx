@@ -1,4 +1,5 @@
 import { advance, noteItems } from "./schedule";
+import { indiaDate, size, coverFile, families, sendFile } from "./media";
 import { compareTasks, taskTime } from "./taskDisplay";
 import {
   emptyChecklist,
@@ -171,6 +172,9 @@ function App() {
   const [storage, usage] = state<Data>({});
   const [allFiles, setFiles] = state<Data[]>([]),
     [progress, percent] = state(""),
+    [failedUploads, retryFiles] = state<
+      { record: string; file: File; parent: string; message: string }[]
+    >([]),
     [month, filterMonth] = state(""),
     [mime, filterMime] = state("");
   const files = allFiles.filter((f) => !f.paymentProof),
@@ -723,32 +727,28 @@ function App() {
     (f) =>
       (!scope || scope === f.client) &&
       f.name.toLowerCase().includes(q.toLowerCase()) &&
-      f.created.startsWith(month) &&
+      indiaDate(f.created).startsWith(month) &&
       f.mime.startsWith(mime),
   );
-  function upload(record: string, file?: File, parent = "") {
-    if (!file) return;
-    const xhr = new XMLHttpRequest();
-    xhr.open(
-      "POST",
-      "/api/files/" +
-        record +
-        "?" +
-        new URLSearchParams({ name: file.name, parent }),
-    );
-    xhr.upload.onprogress = (e) =>
-      percent(Math.round((100 * e.loaded) / e.total) + "% transferred");
-    xhr.onerror = () => {
-      percent("");
-      err("Upload failed");
-    };
-    xhr.onload = () => {
-      percent("");
-      if (xhr.status === 200) load();
-      else err(xhr.response?.error || "Upload failed");
-    };
-    xhr.responseType = "json";
-    xhr.send(file);
+  async function upload(record: string, queue: File[], parent = "") {
+    if (!queue.length || progress) return;
+    for (const [index, file] of queue.entries()) {
+      const note = (v: string) =>
+        percent(
+          index + 1 + " of " + queue.length + " · " + file.name + " · " + v,
+        );
+      note("Uploading");
+      try {
+        await sendFile(record, file, parent, note);
+      } catch (e) {
+        retryFiles((old) => [
+          ...old,
+          { record, file, parent, message: (e as Error).message },
+        ]);
+      }
+    }
+    percent("");
+    await load();
   }
   function picker(record: string, parent = "") {
     return (
@@ -757,13 +757,18 @@ function App() {
         onDragOver={(e) => e.preventDefault()}
         onDrop={(e) => {
           e.preventDefault();
-          upload(record, e.dataTransfer.files[0], parent);
+          upload(record, Array.from(e.dataTransfer.files), parent);
         }}
       >
         {parent ? "Add revision" : "Drop or attach a file"}
         <input
           type="file"
-          onChange={(e) => upload(record, e.target.files?.[0], parent)}
+          multiple
+          disabled={!!progress}
+          onChange={(e) => {
+            upload(record, Array.from(e.target.files || []), parent);
+            e.target.value = "";
+          }}
         />
       </label>
     );
@@ -783,8 +788,8 @@ function App() {
         ) : f.mime.startsWith("image") ? (
           <img width="100%" alt={f.name} src={src + "?preview=1"} />
         ) : null}
-        <a href={src + "?download=1"}>{f.name}</a> · {f.bytes} B ·{" "}
-        {f.parent ? "Revision" : "Original"} {f.created.slice(0, 10)}
+        <a href={src + "?download=1"}>{f.name}</a> · {size(f.bytes)} ·{" "}
+        {f.parent ? "Revision" : "Original"} {indiaDate(f.created)}
         <button onClick={() => view(rows.find((r) => r.id === f.record)!)}>
           Open source
         </button>
@@ -1163,7 +1168,26 @@ function App() {
                 ))}
               </article>
             ))}
-        {progress}
+        <span role="status">{progress}</span>
+        {failedUploads.map((x, i) => (
+          <p key={i} role="alert">
+            {x.file.name} · {x.message}{" "}
+            <button
+              disabled={!!progress}
+              onClick={() => {
+                retryFiles((old) => old.filter((y) => y !== x));
+                upload(x.record, [x.file], x.parent);
+              }}
+            >
+              Retry
+            </button>
+            <button
+              onClick={() => retryFiles((old) => old.filter((y) => y !== x))}
+            >
+              Dismiss
+            </button>
+          </p>
+        ))}
         {page === "Festival" && (
           <details>
             <summary>Indian special days · review dates before saving</summary>
@@ -1291,7 +1315,7 @@ function App() {
             </section>
             <p>
               {Math.floor(storage.free / 1048576)} MiB free · Local storage ·{" "}
-              {visible.reduce((n, f) => n + f.bytes, 0)} bytes shown
+              {size(visible.reduce((n, f) => n + f.bytes, 0))} shown
             </p>
             <details>
               <summary>Storage by client · includes removed originals</summary>
@@ -1300,7 +1324,19 @@ function App() {
                 .map((f: Data) => (
                   <p key={f.client}>
                     {clients.find((r) => r.id === f.client)?.data.name} ·{" "}
-                    {f.bytes} bytes
+                    {size(f.bytes)} total ·{" "}
+                    {size(
+                      proofs
+                        .filter((p) => p.client === f.client)
+                        .reduce((n, p) => n + p.bytes, 0),
+                    )}{" "}
+                    payment proof ·{" "}
+                    {size(
+                      removed
+                        .filter((p) => p.client === f.client)
+                        .reduce((n, p) => n + p.bytes, 0),
+                    )}{" "}
+                    retained
                   </p>
                 ))}
               {removed
@@ -1345,21 +1381,24 @@ function App() {
             )}
             {Array.from(
               new Set(
-                visible.map((f) => f.client + "/" + f.created.slice(0, 7)),
+                visible.map(
+                  (f) => f.client + "/" + indiaDate(f.created).slice(0, 7),
+                ),
               ),
             ).map((key) => {
               const group = visible.filter(
-                (f) => f.client + "/" + f.created.slice(0, 7) === key,
+                (f) =>
+                  f.client + "/" + indiaDate(f.created).slice(0, 7) === key,
               );
               return (
                 <div key={key}>
                   <h2>
                     {clients.find((c) => c.id === group[0].client)?.data.name} ·{" "}
                     {key.split("/")[1]} ·{" "}
-                    {group.reduce((n, f) => n + f.bytes, 0)} B
+                    {size(group.reduce((n, f) => n + f.bytes, 0))}
                   </h2>
                   <div className="grid">
-                    {group.map((f) => (
+                    {families(group).map(({ original: f, revisions }) => (
                       <article className="asset" key={f.id}>
                         <button
                           className="recordTitle"
@@ -1370,6 +1409,12 @@ function App() {
                           {rows.find((r) => r.id === f.record)?.data.name}
                         </button>
                         {preview(f)}
+                        {revisions.length > 0 && (
+                          <details>
+                            <summary>{revisions.length} revisions</summary>
+                            {revisions.map(preview)}
+                          </details>
+                        )}
                       </article>
                     ))}
                   </div>
@@ -1414,10 +1459,7 @@ function App() {
                         {r.data.type}
                       </small>
                       {(() => {
-                        const f = files.find(
-                          (f) =>
-                            f.record === r.id && f.mime !== "application/pdf",
-                        );
+                        const f = coverFile(files, r);
                         return f ? (
                           <button className="cover" onClick={() => view(r)}>
                             <img
@@ -1431,6 +1473,26 @@ function App() {
                         );
                       })()}
                       <button onClick={() => view(r)}>View details</button>
+                      <button
+                        onClick={() =>
+                          open({
+                            id: crypto.randomUUID(),
+                            kind: "Content",
+                            version: 0,
+                            client: r.client,
+                            data: {
+                              name: r.data.name + " copy",
+                              type: r.data.type,
+                              caption: r.data.caption,
+                              hashtags: r.data.hashtags,
+                              workflow: "Draft",
+                              approval: "Pending",
+                            },
+                          })
+                        }
+                      >
+                        Duplicate creative
+                      </button>
                     </>
                   )}
                   {page === "Task" && (
@@ -2074,6 +2136,12 @@ function App() {
                               />
                             ) : (
                               <input
+                                list={
+                                  k === "type" &&
+                                  ["Target", "Content"].includes(edit.kind)
+                                    ? "creativeTypes"
+                                    : undefined
+                                }
                                 required={["name", "position"].includes(k)}
                                 type={
                                   k === "month"
@@ -2157,6 +2225,55 @@ function App() {
                       </Fragment>
                     ),
                   )}
+                {edit.kind === "Content" && !linkOnly && edit.version > 0 && (
+                  <label>
+                    Cover
+                    <select
+                      value={d.cover || ""}
+                      onChange={(e) =>
+                        change("cover", e.target.value || undefined)
+                      }
+                    >
+                      <option value="">Automatic</option>
+                      {files
+                        .filter(
+                          (f) =>
+                            f.record === edit.id &&
+                            f.mime !== "application/pdf",
+                        )
+                        .map((f) => (
+                          <option key={f.id} value={f.id}>
+                            {f.name}
+                          </option>
+                        ))}
+                    </select>
+                  </label>
+                )}
+                {edit.kind === "Content" &&
+                  !linkOnly &&
+                  ["Complete", "Approved"].includes(
+                    rows.find((w) => w.id === d.workflow)?.data.category,
+                  ) &&
+                  ["Pending", "Corrections"].includes(d.approval) && (
+                    <p role="alert">
+                      Approval is still open. Check the workflow before saving.
+                    </p>
+                  )}
+                <datalist id="creativeTypes">
+                  {Array.from(
+                    new Set([
+                      "Reel",
+                      "Poster",
+                      "Banner",
+                      "Story",
+                      ...rows
+                        .filter((c) => c.kind === "Content")
+                        .map((c) => c.data.type),
+                    ]),
+                  ).map((v) => (
+                    <option key={v}>{v}</option>
+                  ))}
+                </datalist>
                 {edit.kind === "Reminder" && !edit.version && (
                   <fieldset>
                     <legend>Schedule</legend>

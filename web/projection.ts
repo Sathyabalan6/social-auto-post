@@ -1,3 +1,4 @@
+import { coverFile } from "./media";
 import type { Row, Data } from "./main";
 // The raw lifecycle events also feed reminders. Group only the display projection.
 export function project(
@@ -10,8 +11,7 @@ export function project(
   const records = new Map(rows.map((r) => [r.id, r]));
   const result: Data[] = [],
     groups = new Map<string, Data>();
-  const cover = (id: string) =>
-    files.find((f) => f.record === id && !f.mime.startsWith("application/"));
+  const cover = (id: string) => coverFile(files, records.get(id)!);
   for (const e of events) {
     const source = records.get(e.source);
     if (!source || source.data.archived) continue;

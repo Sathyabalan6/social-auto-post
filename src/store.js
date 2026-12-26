@@ -137,6 +137,7 @@ const schemas = {
     ...fields("description"),
   }),
   Content: z.strictObject({
+    cover: id.optional(),
     lead,
     ...common,
     ...fields(
@@ -389,7 +390,30 @@ function save(db, input) {
       .get(client, key, data.name, data.day)
   )
     fail("This festival is already scheduled for this client and date.");
+  if (
+    kind === "Content" &&
+    data.cover &&
+    data.cover !== old?.data.cover &&
+    !db
+      .prepare(
+        "select 1 from files where record=? and id=? and mime!='application/pdf' and id not in(select file from removed)",
+      )
+      .get(key, data.cover)
+  )
+    fail("Choose an active cover for this creative.");
   if (kind === "Publication") {
+    if (
+      !data.archived &&
+      data.url &&
+      db
+        .prepare(
+          "select 1 from records where kind='Publication' and id!=? and json_extract(data,'$.content')=? and trim(json_extract(data,'$.url'))=? and coalesce(json_extract(data,'$.archived'),0)=0",
+        )
+        .get(key, data.content, data.url.trim())
+    )
+      fail(
+        "This link already belongs to the creative. Open its publication list to edit the existing entry.",
+      );
     const content = get(db, data.content);
     if (content?.kind !== "Content" || content.client !== client)
       fail("Invalid creative");

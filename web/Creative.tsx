@@ -39,7 +39,10 @@ export function Detail({
     )
     .sort((a, b) => a.data.actual.localeCompare(b.data.actual));
   const assets = files.filter((f) => f.record === row.id);
+  const [chosen, pick] = useState("");
   const primary =
+    assets.find((f) => f.id === chosen) ||
+    assets.find((f) => f.id === d.cover) ||
     assets.find((f) => f.mime.startsWith("video")) ||
     assets.find((f) => f.mime.startsWith("image"));
   const siblings = rows.filter(
@@ -73,9 +76,30 @@ export function Detail({
       ) : primary ? (
         <img src={src + "?preview=1"} alt={d.name} />
       ) : null}
+      {assets.length > 1 && (
+        <div className="assetStrip">
+          {assets
+            .filter((f) => f.mime !== "application/pdf")
+            .map((f) => (
+              <button
+                key={f.id}
+                aria-pressed={primary?.id === f.id}
+                onClick={() => pick(f.id)}
+              >
+                <img
+                  width="64"
+                  height="52"
+                  alt={f.name}
+                  src={"/api/files/" + f.id + "?preview=1"}
+                />
+              </button>
+            ))}
+        </div>
+      )}
       {row.kind === "Content" && !primary && <p>No local media attached</p>}
       {d.type?.toLowerCase() === "reel" &&
-        primary?.mime.startsWith("image") && (
+        primary?.mime.startsWith("image") &&
+        !assets.some((f) => f.mime.startsWith("video")) && (
           <small>Thumbnail only · No local video</small>
         )}
       {row.kind === "Content" && (
@@ -92,7 +116,11 @@ export function Detail({
             </button>
           </section>
           {posts.map((p) => (
-            <section className="postLine" key={p.id}>
+            <section
+              data-outcome={p.data.outcome}
+              className="postLine"
+              key={p.id}
+            >
               <div>
                 {p.data.platform}
                 <small>
@@ -115,7 +143,14 @@ export function Detail({
       {Object.entries(d)
         .filter(
           ([k, v]) =>
-            !["type", "archived", "name", "logo", "checklist"].includes(k) &&
+            ![
+              "type",
+              "archived",
+              "name",
+              "logo",
+              "checklist",
+              "cover",
+            ].includes(k) &&
             v != null &&
             v !== "",
         )

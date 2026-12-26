@@ -844,3 +844,22 @@ dialog.taskEditor {
   font-weight: 600;
   color: var(--ink);
 }
+
+.assetStrip {
+  display: flex;
+  overflow: auto;
+  gap: 6px;
+}
+.assetStrip img {
+  object-fit: contain;
+}
+.assetStrip [aria-pressed="true"] {
+  border-color: var(--blue);
+}
+.postLine[data-outcome="Failed"] {
+  border-left: 3px solid #cd5960;
+  padding-left: 8px;
+}
+.postLine[data-outcome="Removed"] {
+  opacity: 0.72;
+}

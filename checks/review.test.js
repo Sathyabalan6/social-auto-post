@@ -118,3 +118,36 @@ test("monthly reminder preview and independent dates", async (t) => {
     ["2030-01-31", "2030-02-28", "2030-03-31", "2030-04-30"],
   );
 });
+
+test("direct publication duplicate guard", async (t) => {
+  const { save, call } = await require("./helper")(t),
+    client = (await save("Client", { name: "Demo" })).id;
+  const content = (
+    await save(
+      "Content",
+      { name: "Film", type: "Reel", workflow: "Draft" },
+      client,
+    )
+  ).id;
+  const data = {
+    name: "Published",
+    platform: "Instagram",
+    content,
+    url: "https://example.org/post",
+    actual: "2026-02-01",
+    outcome: "Published",
+  };
+  await save("Publication", data, client);
+  await call(
+    "records",
+    {
+      kind: "Publication",
+      op: crypto.randomUUID(),
+      version: 0,
+      id: crypto.randomUUID(),
+      client,
+      data,
+    },
+    400,
+  );
+});

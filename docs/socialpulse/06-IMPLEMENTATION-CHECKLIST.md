@@ -177,3 +177,7 @@ Status: **in progress**. This is the master backlog and definition of done, not 
 - [x] Schedule 2–52 separate daily, weekly or monthly reminders with a preview, snooze or complete reminders, and clarify sync scope.
 - [x] Convert checklist notes, paste and reorder items, undo bulk completion, filter tasks and preserve timeline history.
 - [x] Add Today, Reschedule, month clamping, multi-client festivals and creative shortcuts. Seven tests passed including January 31 recurrence.
+
+## Phase 12 · Strengthen creative and publication workflows
+- [x] Validate duplicate links across entry points, suggest creative types and warn about approval mismatches.
+- [x] Add cover selection, a file gallery, creative duplication and multiple attachment uploads with progress and retry. Group revisions within filtered months and separate storage totals. Seven checks passed.

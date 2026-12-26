@@ -1,3 +1,4 @@
+import { coverFile } from "./media";
 import { taskTime } from "./taskDisplay";
 import { ContactActions, BrandCard } from "./ClientTools";
 import { ProfileList } from "./SocialProfiles";
@@ -223,9 +224,7 @@ export function Workspace({
             </section>
             {!recent.length && <p>No creatives yet.</p>}
             {recent.slice(0, 5).map(({ r, day }) => {
-              const f = assets.find(
-                (f) => f.record === r.id && f.mime !== "application/pdf",
-              );
+              const f = coverFile(assets, r);
               return (
                 <button key={r.id} className="workRow" onClick={() => view(r)}>
                   {f ? (
