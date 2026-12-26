@@ -131,3 +131,8 @@ npm run build and node --test checks/workspace.test.js checks/flows.test.js pass
 
 ## Phase 8.3
 npm run build and node --test checks/workspace.test.js passed. Chrome submitted one creative with three links, verified all three link destinations in a read-only panel and one calendar card. Atomic records use the existing validated batch endpoint. Optional media uploads follow record commit, with separate error handling. Multi-link creation requires a connected local backend. Approval history stays on the timeline.
+
+## Phase 8.4–8.6
+Added scoped activity history and media labels, optional technical events, creative navigation, recent client shortcuts, a daily dashboard and clearer monthly delivery vs platform counts. Links are entered manually. Gallery marks missing media, no generated substitutes. The dashboard uses the local India month. Campaign and banner notes retain their original source records.
+npm run lint, npm run build and npm test passed (12 tests, none skipped). Synthetic Chrome checks include 1366px light and 375px dark profile screenshots, switching clients, media indicators, multi-link entry, timeline history, grouped calendar, PDF and offline flows. Same-day Reel has one card and three link labels. Independent read-only comparison of records, changes, files and removed rows and all 10 registered file checksums matched the pre-phase local snapshot. Verified December display projection shows seven published creative cards from 13 platform posts, with design and campaign milestones separate. Local server returned the current dist index. No external publishing, live calendar test, or migration.
+

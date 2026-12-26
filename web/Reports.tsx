@@ -165,7 +165,8 @@ export function Reports({ api, rows, scope, files, events }: Props) {
       {error}
       {report && (
         <div className="report">
-          <h1>SocialPulse · Progress report</h1>
+          <small>SocialPulse / Marketing operations</small>
+          <h1>{scope ? name(scope) : "All clients"} · Progress report</h1>
           <p>
             {name(scope) || "All clients"} · {from} through {to} ·{" "}
             {type || "All creative types"}
@@ -199,11 +200,17 @@ export function Reports({ api, rows, scope, files, events }: Props) {
               ))}
           </div>
           <h2>Client deliveries</h2>
+          <p>
+            Each creative counts once on its first published date. Platform
+            posts count separately on their actual dates.
+          </p>
           {report.clients.map((c: R) => {
             const items = delivered.filter((r) => r.client === c.id);
             return (
               <p key={c.id}>
-                {c.data.name} · {items.length}{" "}
+                {c.data.name} · {items.length} delivered ·{" "}
+                {report.publications.filter((p: R) => p.client === c.id).length}{" "}
+                platform posts{" "}
                 <progress value={items.length} max={delivered.length || 1} />{" "}
                 {Array.from(new Set(items.map((i) => i.data.type)))
                   .map(

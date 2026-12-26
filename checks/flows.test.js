@@ -114,7 +114,8 @@ test(
     await page.keyboard.type("Review");
     await click("Note · Review");
     await click("Close");
-    await click("Tasks & notes");await click("Notes");
+    await click("Tasks & notes");
+    await click("Notes");
     await page.getByText("<script>bad()</script>").waitFor();
     const document = await require("pdf-lib").PDFDocument.create();
     document.addPage();
@@ -135,7 +136,8 @@ test(
     await click("Media");
     await page.locator("main select").last().selectOption("application");
     await page.getByText("brief.pdf").waitFor();
-    await click("Settings");await click("Import");
+    await click("Settings");
+    await click("Import");
     for (const ext of ["csv", "xlsx"]) {
       const table = [
         ["client", "content", "platform", "day", "provenance", "views"],

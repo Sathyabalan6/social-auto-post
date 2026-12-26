@@ -1,0 +1,183 @@
+import React from "react";
+import { Avatar } from "./Workspace";
+import { today } from "./Agenda";
+import type { Row, Data } from "./main";
+export function Home({
+  rows,
+  summary,
+  events,
+  go,
+  view,
+  add,
+}: {
+  rows: Row[];
+  summary: Data;
+  events: Data[];
+  go: (p: string, c?: string) => void;
+  view: (r: Row) => void;
+  add: (p: string) => void;
+}) {
+  const now = today(),
+    date = now.slice(0, 10),
+    month = now.slice(0, 7);
+  const clients = rows.filter((c) => c.kind === "Client" && !c.data.archived);
+  const active = new Set(clients.map((c) => c.id));
+  const due = events.filter((e) => active.has(e.client) && e.notify && !e.done);
+  const deliveries = (summary.delivered || []).filter((r: Data) =>
+    r.delivered.startsWith(month),
+  );
+  const posts = (summary.publications || []).filter((r: Data) =>
+    r.data.actual.startsWith(month),
+  );
+  const pending = rows.filter(
+    (r) =>
+      r.kind === "Content" &&
+      !r.data.archived &&
+      active.has(r.client!) &&
+      r.data.approval === "Pending",
+  );
+  const targets = (summary.targets || []).filter(
+    (r: Data) => active.has(r.client) && r.data.month === month,
+  );
+  const last = JSON.parse(localStorage.recentClients || "[]") as string[];
+  const order = (id: string) => (last.includes(id) ? last.indexOf(id) : 100);
+  const owned = (client: string) =>
+    clients.find((c) => c.id === client)?.data.name;
+  const work = (items: Data[], empty: string) => (
+    <>
+      {items.length ? (
+        items.slice(0, 8).map((e) => {
+          const r = rows.find((r) => r.id === e.source);
+          return (
+            r && (
+              <button key={e.id} className="workRow" onClick={() => view(r)}>
+                <span>
+                  {e.title}
+                  <small>
+                    {owned(e.client)} · {e.label} · {e.time.replace("T", " ")}
+                  </small>
+                </span>
+              </button>
+            )
+          );
+        })
+      ) : (
+        <p>{empty}</p>
+      )}
+    </>
+  );
+  const late = due.filter(
+    (e) =>
+      e.kind !== "Reminder" &&
+      (e.time.length === 10 ? e.time < date : e.time < now),
+  );
+  return (
+    <div className="workspace">
+      <section>
+        <small>
+          {new Date(date).toLocaleDateString("en-IN", {
+            weekday: "long",
+            day: "numeric",
+            month: "long",
+            year: "numeric",
+            timeZone: "UTC",
+          })}{" "}
+          · India
+        </small>
+        <button
+          className="primary"
+          onClick={() => (clients.length ? add("Content") : add("Client"))}
+        >
+          {clients.length ? "+ Add creative" : "+ New client"}
+        </button>
+      </section>
+      <div className="numbers">
+        {[
+          [deliveries.length, "Delivered this month", "Analytics"],
+          [posts.length, "Platform posts this month", "Analytics"],
+          [pending.length, "Awaiting approval", "Content"],
+          [late.length, "Overdue", "Calendar"],
+        ].map(([n, l, p]) => (
+          <button key={l} onClick={() => go(String(p), "")}>
+            <small>{l}</small>
+            <strong>{n}</strong>
+          </button>
+        ))}
+      </div>
+      <div className="columns">
+        <div>
+          <article>
+            <section>
+              <h2>Clients</h2>
+              <button onClick={() => go("Client", "")}>All clients</button>
+            </section>
+            {clients
+              .sort((a, b) => order(a.id) - order(b.id))
+              .slice(0, 6)
+              .map((c) => (
+                <button
+                  key={c.id}
+                  className="workRow"
+                  onClick={() => go("Client", c.id)}
+                >
+                  <Avatar client={c} />
+                  <span>
+                    {c.data.name}
+                    <small>
+                      {deliveries.filter((r: Data) => r.client === c.id).length}{" "}
+                      delivered ·{" "}
+                      {posts.filter((r: Data) => r.client === c.id).length}{" "}
+                      posts this month
+                    </small>
+                  </span>
+                  <span className="arrow">→</span>
+                </button>
+              ))}
+            {!clients.length && (
+              <p>Create your first client to start tracking work.</p>
+            )}
+          </article>
+          <article>
+            <h2>Awaiting approval</h2>
+            {pending.map((r) => (
+              <button className="workRow" key={r.id} onClick={() => view(r)}>
+                {owned(r.client!)} · {r.data.name}
+              </button>
+            ))}
+            {!pending.length && <p>No pending approvals.</p>}
+          </article>
+          <article>
+            <h2>Monthly targets</h2>
+            {!targets.length && <p>No targets set for {month}.</p>}
+            {targets.map((t: Data) => (
+              <p key={t.id}>
+                {owned(t.client)} · {t.data.type} · {t.count}/{t.data.quantity}{" "}
+                <progress max={t.data.quantity || 1} value={t.count} />
+              </p>
+            ))}
+          </article>
+        </div>
+        <div>
+          <article>
+            <h2>Today</h2>
+            {work(
+              due.filter((e) => e.time.startsWith(date)),
+              "Nothing scheduled today.",
+            )}
+          </article>
+          <article>
+            <h2>Overdue</h2>
+            {work(late, "No overdue items.")}
+          </article>
+          <article>
+            <h2>Coming up</h2>
+            {work(
+              due.filter((e) => e.time.slice(0, 10) > date),
+              "No upcoming dates.",
+            )}
+          </article>
+        </div>
+      </div>
+    </div>
+  );
+}

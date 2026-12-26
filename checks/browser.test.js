@@ -10,14 +10,14 @@ test("desktop and mobile client flow", { timeout: 90000 }, async (t) => {
   const page = await browser.newPage();
   page.setDefaultTimeout(12000);
   page.on("pageerror", (e) => console.log(e.message));
-  await page.goto(base);
+  await page.goto(base + "/#/Client");
   const click = (name) =>
     page.getByRole("button", { name, exact: true }).first().click();
 
   await click("+ New client");
   await page.getByLabel("Name", { exact: true }).fill("Studio");
   await click("Save");
-  await page.getByRole("link",{name:/Studio/}).click();
+  await page.getByRole("link", { name: /Studio/ }).click();
   await page.getByRole("heading", { name: "Overview" }).waitFor();
   for (const width of [1240, 375]) {
     await page.setViewportSize({ width, height: 800 });

@@ -5,10 +5,18 @@ import { Google } from "./Google";
 import * as vault from "./offline";
 if ("serviceWorker" in navigator) navigator.serviceWorker.register("/sw.js");
 import { Reports, Importer } from "./Reports";
-import {Detail, Links, entry, type Entry} from "./Creative"
+import { Home } from "./Home";
+import { Detail, Links, entry, type Entry } from "./Creative";
 import { Agenda, today } from "./Agenda";
-import {Directory,Workspace,Avatar,sections,title,clientPages} from "./Workspace"
-import "./workspace.css"
+import {
+  Directory,
+  Workspace,
+  Avatar,
+  sections,
+  title,
+  clientPages,
+} from "./Workspace";
+import "./workspace.css";
 export type Data = Record<string, any>;
 export type Row = {
   kind: string;
@@ -19,7 +27,8 @@ export type Row = {
   created?: string;
 };
 const tabs = [
-  "Dashboard","Client",
+  "Dashboard",
+  "Client",
   "Analytics",
   "Timeline",
   "Calendar",
@@ -103,7 +112,7 @@ function App() {
   const [rows, set] = state<Row[]>([]),
     [ready, setReady] = state(false),
     [error, err] = state(""),
-    [page, tab] = state("Client"),
+    [page, tab] = state("Dashboard"),
     [scope, select] = state(""),
     [q, search] = state(""),
     [arch, archive] = state(false),
@@ -112,10 +121,20 @@ function App() {
   const [online, connected] = state(true),
     [pending, queued] = state<Data[]>([]),
     [conflict, compare] = state<Data | null>(null);
- const [detail,inspect]=state<string>(''),[linkOnly,linkMode]=state(false),[links,setLinks]=state<Entry[]>([]),[busy,saving]=state(false),[media,attach]=state<File[]>([])
- const focused=rows.find(r=>r.id===detail)
- useEffect(()=>{if(!edit){setLinks([]);linkMode(false);attach([])}},[edit?.id])
- const palette = useRef<HTMLDialogElement>(null);
+  const [detail, inspect] = state<string>(""),
+    [linkOnly, linkMode] = state(false),
+    [links, setLinks] = state<Entry[]>([]),
+    [busy, saving] = state(false),
+    [media, attach] = state<File[]>([]);
+  const focused = rows.find((r) => r.id === detail);
+  useEffect(() => {
+    if (!edit) {
+      setLinks([]);
+      linkMode(false);
+      attach([]);
+    }
+  }, [edit?.id]);
+  const palette = useRef<HTMLDialogElement>(null);
   const [action, command] = state("");
   const dialog = useRef<HTMLDialogElement>(null);
   const [alerts, notify] = state<Data[]>([]);
@@ -137,6 +156,16 @@ function App() {
     [mime, filterMime] = state("");
   const clients = rows.filter((r) => r.kind === "Client"),
     current = clients.find((r) => r.id === scope);
+  useEffect(() => {
+    if (!current) return;
+    const ids = JSON.parse(localStorage.recentClients || "[]");
+    localStorage.recentClients = JSON.stringify(
+      [current.id, ...ids.filter((id: string) => id !== current.id)].slice(
+        0,
+        6,
+      ),
+    );
+  }, [current?.id]);
   function report(e: Error) {
     if (e.message === "Reconnect to the local workspace") {
       sessionStorage.removeItem("access");
@@ -242,7 +271,8 @@ function App() {
     if (edit) dialog.current?.showModal();
   }, [edit]);
   function go(p: string, c = scope) {
-    window.scrollTo(0,0);tab(p);
+    window.scrollTo(0, 0);
+    tab(p);
     select(c);
     archive(false);
     search("");
@@ -252,7 +282,15 @@ function App() {
   useEffect(() => {
     function route() {
       const [c, p] = location.hash.slice(1).split("/");
-      archive(false);search("");window.scrollTo(0,0);if(!location.hash){tab("Client");select("");return}if (tabs.includes(p)) {
+      archive(false);
+      search("");
+      window.scrollTo(0, 0);
+      if (!location.hash) {
+        tab("Dashboard");
+        select("");
+        return;
+      }
+      if (tabs.includes(p)) {
         tab(p);
         select(c);
       }
@@ -302,40 +340,102 @@ function App() {
       report(e as Error);
     }
   }
-  function view(r:Row){
- if(!r)return
- if(r.kind==='Client')go('Client',r.id)
- else inspect(r.kind==='Publication'?r.data.content:r.id)
- }
- function addLinks(r:Row){linkMode(true);setLinks([entry()]);open(r)}
- async function submit(r:Row){
- if(busy)return
- if(!linkOnly&&!links.length&&!media.length)return save(r)
- if(!online||pending.length||conflict)return err('Reconnect and resolve pending changes before adding files or links.')
- if(linkOnly&&!links.length)return err('Add a platform first.')
- const known=new Set(rows.filter(p=>p.kind==='Publication'&&p.data.content===r.id&&!p.data.archived).map(p=>p.data.url))
- for(const l of links){
- if(known.has(l.url.trim()))return err('This link is already listed.')
- known.add(l.url.trim())
- }
- saving(true)
- try{
- const items:Row[]=links.map(l=>({id:l.id,client:r.client,version:0,kind:'Publication',data:{name:r.data.name,content:r.id,outcome:'Published',actual:l.date+(l.time?'T'+l.time:''),platform:l.platform.trim(),url:l.url.trim()}}))
- if(!linkOnly)items.unshift({...r,data:{...r.data,platforms:r.data.platforms||Array.from(new Set(links.map(l=>l.platform.trim()))).join(', ')}})
- const result=await api('import',{items:items.map(item=>({...item,op:crypto.randomUUID()})),commit:true})
- if(!result.applied)return err(result.errors.map((e:Data)=>e.message).join(' · '))
- const failed:string[]=[]
- for(const file of media){
- try{const response=await fetch('/api/files/'+r.id+'?'+new URLSearchParams({name:file.name}),{method:'POST',body:file})
- if(!response.ok)failed.push(file.name)
- }catch{failed.push(file.name)}
- }
- open(null);await load()
- if(failed.length)err('Creative saved. Retry these attachments from Content: '+failed.join(', '))
- else inspect(r.id)
- }catch(e){report(e as Error)}finally{saving(false)}
- }
- const list = rows
+  function view(r: Row) {
+    if (!r) return;
+    if (r.kind === "Client") go("Client", r.id);
+    else inspect(r.kind === "Publication" ? r.data.content : r.id);
+  }
+  function addLinks(r: Row) {
+    linkMode(true);
+    setLinks([entry()]);
+    open(r);
+  }
+  async function submit(r: Row) {
+    if (busy) return;
+    if (!linkOnly && !links.length && !media.length) return save(r);
+    if (!online || pending.length || conflict)
+      return err(
+        "Reconnect and resolve pending changes before adding files or links.",
+      );
+    if (linkOnly && !links.length) return err("Add a platform first.");
+    const known = new Set(
+      rows
+        .filter(
+          (p) =>
+            p.kind === "Publication" &&
+            p.data.content === r.id &&
+            !p.data.archived,
+        )
+        .map((p) => p.data.url),
+    );
+    for (const l of links) {
+      if (known.has(l.url.trim())) return err("This link is already listed.");
+      known.add(l.url.trim());
+    }
+    saving(true);
+    try {
+      const items: Row[] = links.map((l) => ({
+        id: l.id,
+        client: r.client,
+        version: 0,
+        kind: "Publication",
+        data: {
+          name: r.data.name,
+          content: r.id,
+          outcome: "Published",
+          actual: l.date + (l.time ? "T" + l.time : ""),
+          platform: l.platform.trim(),
+          url: l.url.trim(),
+        },
+      }));
+      if (!linkOnly)
+        items.unshift({
+          ...r,
+          data: {
+            ...r.data,
+            platforms:
+              r.data.platforms ||
+              Array.from(new Set(links.map((l) => l.platform.trim()))).join(
+                ", ",
+              ),
+          },
+        });
+      const result = await api("import", {
+        items: items.map((item) => ({ ...item, op: crypto.randomUUID() })),
+        commit: true,
+      });
+      if (!result.applied)
+        return err(result.errors.map((e: Data) => e.message).join(" · "));
+      const failed: string[] = [];
+      for (const file of media) {
+        try {
+          const response = await fetch(
+            "/api/files/" +
+              r.id +
+              "?" +
+              new URLSearchParams({ name: file.name }),
+            { method: "POST", body: file },
+          );
+          if (!response.ok) failed.push(file.name);
+        } catch {
+          failed.push(file.name);
+        }
+      }
+      open(null);
+      await load();
+      if (failed.length)
+        err(
+          "Creative saved. Retry these attachments from Content: " +
+            failed.join(", "),
+        );
+      else inspect(r.id);
+    } catch (e) {
+      report(e as Error);
+    } finally {
+      saving(false);
+    }
+  }
+  const list = rows
     .filter(
       (r) =>
         r.kind === page &&
@@ -475,9 +575,22 @@ function App() {
         )}
       </main>
     );
-const section=Object.keys(sections).find(k=>sections[k].includes(page))||'Clients'
- const related=current?Array.from(new Set([...clientPages,...(sections[section]||[]).filter(p=>!['Workflow','Import','Dashboard'].includes(p)), 'Target','Contract','Payment','Publication','Metric','Festival'])):sections[section]
- const d = edit?.data || {};
+  const section =
+    Object.keys(sections).find((k) => sections[k].includes(page)) || "Clients";
+  const related = current ? clientPages : sections[section];
+  const more = current
+    ? [
+        "Task",
+        "Reminder",
+        "Contract",
+        "Target",
+        "Payment",
+        "Publication",
+        "Metric",
+        "Festival",
+      ]
+    : [];
+  const d = edit?.data || {};
   function change(k: string, v: any) {
     if (edit) open({ ...edit, data: { ...d, [k]: v } });
   }
@@ -485,8 +598,30 @@ const section=Object.keys(sections).find(k=>sections[k].includes(page))||'Client
     <div className={dark ? "shell night" : "shell"}>
       <aside>
         {brand}
-<select className="mobileMenu" aria-label="Go to section" value={section} onChange={e=>go(sections[e.target.value][0],'')}>{Object.keys(sections).map(k=><option key={k}>{k}</option>)}</select>
- <nav>{Object.entries(sections).map(([key,group],i)=><button key={key} aria-current={current?key==='Clients':section===key} onClick={()=>go(group[0],'')}><span className="symbol" aria-hidden="true">{['⌂','◉','▦','▤','▧','✓','◫','⚙'][i]}</span>{key}</button>)}</nav>
+        <select
+          className="mobileMenu"
+          aria-label="Go to section"
+          value={section}
+          onChange={(e) => go(sections[e.target.value][0], "")}
+        >
+          {Object.keys(sections).map((k) => (
+            <option key={k}>{k}</option>
+          ))}
+        </select>
+        <nav>
+          {Object.entries(sections).map(([key, group], i) => (
+            <button
+              key={key}
+              aria-current={current ? key === "Clients" : section === key}
+              onClick={() => go(group[0], "")}
+            >
+              <span className="symbol" aria-hidden="true">
+                {["⌂", "◉", "▦", "▤", "▧", "✓", "◫", "⚙"][i]}
+              </span>
+              {key}
+            </button>
+          ))}
+        </nav>
         <footer>
           <button
             onClick={() => {
@@ -556,7 +691,14 @@ const section=Object.keys(sections).find(k=>sections[k].includes(page))||'Client
           <select
             aria-label="Client scope"
             value={scope}
-            onChange={(e) => go(["Dashboard","Workflow","Import"].includes(page)?"Client":page,e.target.value)}
+            onChange={(e) =>
+              go(
+                ["Dashboard", "Workflow", "Import"].includes(page)
+                  ? "Client"
+                  : page,
+                e.target.value,
+              )
+            }
           >
             <option value="">All clients</option>
             {clients.map((r) => (
@@ -650,9 +792,47 @@ const section=Object.keys(sections).find(k=>sections[k].includes(page))||'Client
           }{" "}
           unread
         </button>
-{current&&<><button onClick={()=>go('Client','')}>← All clients</button><div className="profile"><Avatar client={current}/><div><h1>{current.data.name}</h1><small>{current.data.archived?'Archived · ':''}{current.data.industry}</small></div></div></>}
- {related.length>1&&<div className="subnav">{related.map(p=><button key={p} aria-current={page===p} onClick={()=>go(p)}>{p==='Client'&&!current?'Directory':title(p)}</button>)}</div>}
- {page === "Reminder" && (
+        {current && (
+          <>
+            <button onClick={() => go("Client", "")}>← All clients</button>
+            <div className="profile">
+              <Avatar client={current} />
+              <div>
+                <h1>{current.data.name}</h1>
+                <small>
+                  {current.data.archived ? "Archived · " : ""}
+                  {current.data.industry}
+                </small>
+              </div>
+            </div>
+          </>
+        )}
+        {related.length > 1 && (
+          <div className="subnav">
+            {related.map((p) => (
+              <button key={p} aria-current={page === p} onClick={() => go(p)}>
+                {p === "Client" && !current ? "Directory" : title(p)}
+              </button>
+            ))}
+            {current && (
+              <select
+                aria-label="More client pages"
+                value={more.includes(page) ? page : ""}
+                onChange={(e) => go(e.target.value)}
+              >
+                <option value="" disabled>
+                  More
+                </option>
+                {more.map((p) => (
+                  <option key={p} value={p}>
+                    {title(p)}
+                  </option>
+                ))}
+              </select>
+            )}
+          </div>
+        )}
+        {page === "Reminder" && (
           <details>
             <summary>Report preparation</summary>
             {["Weekly", "Monthly"].map((period) => (
@@ -725,13 +905,45 @@ const section=Object.keys(sections).find(k=>sections[k].includes(page))||'Client
             <p>Enter regional and movable dates from your approved calendar.</p>
           </details>
         )}
-{!(page==='Client'&&current)&&<section><h1>{page==='Client'?'Clients':title(page)}</h1>{forms[page]&&<button className="primary" onClick={()=>add()}>+ New {page.toLowerCase()}</button>}</section>}
- {scope&&!current?<p>Client not found.</p>:page==='Client'?current?<Workspace client={current} {...{rows,files,summary,go,view,add}} edit={open} archive={()=>save({...current,data:{...current.data,archived:!current.data.archived}})}/>:<Directory {...{list,rows,go,arch,archive}}/>:page==='Analytics'||page==='Dashboard'?(
+        {!(page === "Client" && current) && (
+          <section>
+            <h1>{page === "Client" ? "Clients" : title(page)}</h1>
+            {forms[page] && (
+              <button className="primary" onClick={() => add()}>
+                + New {page.toLowerCase()}
+              </button>
+            )}
+          </section>
+        )}
+        {scope && !current ? (
+          <p>Client not found.</p>
+        ) : page === "Client" ? (
+          current ? (
+            <Workspace
+              client={current}
+              {...{ rows, files, summary, go, view, add }}
+              edit={open}
+              archive={() =>
+                save({
+                  ...current,
+                  data: { ...current.data, archived: !current.data.archived },
+                })
+              }
+            />
+          ) : (
+            <Directory {...{ list, rows, go, arch, archive }} />
+          )
+        ) : page === "Dashboard" ? (
+          <Home {...{ rows, summary, events, go, view, add }} />
+        ) : page === "Analytics" ? (
           <Reports {...{ api, rows, scope, files, events, load }} />
         ) : page === "Import" ? (
           <Importer {...{ api, rows, scope, files, events, load }} />
         ) : ["Timeline", "Calendar"].includes(page) ? (
-          <Agenda key={page+scope} rows={rows} files={files}
+          <Agenda
+            key={page + scope}
+            rows={rows}
+            files={files}
             timeline={page === "Timeline"}
             events={events.filter(
               (e) =>
@@ -772,12 +984,14 @@ const section=Object.keys(sections).find(k=>sections[k].includes(page))||'Client
             </p>
             <details>
               <summary>Storage by client · includes removed originals</summary>
-              {storage.clients?.map((f: Data) => (
-                <p key={f.client}>
-                  {clients.find((r) => r.id === f.client)?.data.name} ·{" "}
-                  {f.bytes} bytes
-                </p>
-              ))}
+              {storage.clients
+                ?.filter((f: Data) => !scope || f.client === scope)
+                .map((f: Data) => (
+                  <p key={f.client}>
+                    {clients.find((r) => r.id === f.client)?.data.name} ·{" "}
+                    {f.bytes} bytes
+                  </p>
+                ))}
               {removed
                 .filter((f) => !scope || scope === f.client)
                 .map((f) => (
@@ -793,6 +1007,31 @@ const section=Object.keys(sections).find(k=>sections[k].includes(page))||'Client
                   </button>
                 ))}
             </details>
+            {!visible.length && <p>No matching media files.</p>}
+            {rows.some(
+              (r) =>
+                r.kind === "Content" &&
+                !r.data.archived &&
+                (!scope || r.client === scope) &&
+                !files.some((f) => f.record === r.id),
+            ) && (
+              <details>
+                <summary>Creatives without local files</summary>
+                {rows
+                  .filter(
+                    (r) =>
+                      r.kind === "Content" &&
+                      !r.data.archived &&
+                      (!scope || r.client === scope) &&
+                      !files.some((f) => f.record === r.id),
+                  )
+                  .map((r) => (
+                    <button key={r.id} onClick={() => view(r)}>
+                      {r.data.name}
+                    </button>
+                  ))}
+              </details>
+            )}
             {Array.from(
               new Set(
                 visible.map((f) => f.client + "/" + f.created.slice(0, 7)),
@@ -810,7 +1049,17 @@ const section=Object.keys(sections).find(k=>sections[k].includes(page))||'Client
                   </h2>
                   <div className="grid">
                     {group.map((f) => (
-                      <article key={f.id}>{preview(f)}</article>
+                      <article className="asset" key={f.id}>
+                        <button
+                          className="recordTitle"
+                          onClick={() =>
+                            view(rows.find((r) => r.id === f.record)!)
+                          }
+                        >
+                          {rows.find((r) => r.id === f.record)?.data.name}
+                        </button>
+                        {preview(f)}
+                      </article>
                     ))}
                   </div>
                 </div>
@@ -831,72 +1080,106 @@ const section=Object.keys(sections).find(k=>sections[k].includes(page))||'Client
               {list.map((r) => (
                 <article key={r.id} style={{ borderTopColor: r.data.color }}>
                   {r.data.logo && <img width="56" src={r.data.logo} alt="" />}
-<h2><button className="recordTitle" onClick={()=>view(r)}>{r.data.name}</button></h2>
-                  {Object.entries(r.data)
-                    .filter(
-                      ([k, v]) =>
-                        !["logo", "color", "name", "archived"].includes(k) &&
-                        v !== "" &&
-                        v != null,
-                    )
-                    .map(([k, v]) => (
-                      <p key={k}>
-                        <small>{label(k)}</small>
-                        <br />
-                        {k === "body"
-                          ? String(v)
-                              .split("\n")
-                              .map((s, i) => (
-                                <span style={{ display: "block" }} key={i}>
-                                  {s.startsWith("# ") ? (
-                                    <strong>{s.slice(2)}</strong>
-                                  ) : s.startsWith("- ") ? (
-                                    "• " + s.slice(2)
-                                  ) : /^\[[ x]\]/.test(s) ? (
-                                    <>
-                                      <input
-                                        type="checkbox"
-                                        checked={s[1] === "x"}
-                                        onChange={() =>
-                                          save({
-                                            ...r,
-                                            data: {
-                                              ...r.data,
-                                              body: String(v)
-                                                .split("\n")
-                                                .map((line, j) =>
-                                                  j === i
-                                                    ? (s[1] === "x"
-                                                        ? "[ ]"
-                                                        : "[x]") + s.slice(3)
-                                                    : line,
-                                                )
-                                                .join("\n"),
-                                            },
-                                          })
-                                        }
-                                      />
-                                      {s.slice(3)}
-                                    </>
-                                  ) : (
-                                    s
-                                  )}
-                                </span>
-                              ))
-                          : choices[k]
-                            ? rows.find((o) => o.id === v)?.data.name
-                            : String(v)}
-                      </p>
-                    ))}
+                  <h2>
+                    <button className="recordTitle" onClick={() => view(r)}>
+                      {r.data.name}
+                    </button>
+                  </h2>
+                  {page === "Content" && (
+                    <>
+                      <small>
+                        {clients.find((c) => c.id === r.client)?.data.name} ·{" "}
+                        {r.data.type}
+                      </small>
+                      {(() => {
+                        const f = files.find(
+                          (f) =>
+                            f.record === r.id && f.mime !== "application/pdf",
+                        );
+                        return f ? (
+                          <button className="cover" onClick={() => view(r)}>
+                            <img
+                              loading="lazy"
+                              src={"/api/files/" + f.id + "?preview=1"}
+                              alt={r.data.name}
+                            />
+                          </button>
+                        ) : (
+                          <p>No local preview</p>
+                        );
+                      })()}
+                      <button onClick={() => view(r)}>View details</button>
+                    </>
+                  )}
+                  {page !== "Content" &&
+                    Object.entries(r.data)
+                      .filter(
+                        ([k, v]) =>
+                          !["logo", "color", "name", "archived"].includes(k) &&
+                          v !== "" &&
+                          v != null,
+                      )
+                      .map(([k, v]) => (
+                        <p key={k}>
+                          <small>{label(k)}</small>
+                          <br />
+                          {k === "body"
+                            ? String(v)
+                                .split("\n")
+                                .map((s, i) => (
+                                  <span style={{ display: "block" }} key={i}>
+                                    {s.startsWith("# ") ? (
+                                      <strong>{s.slice(2)}</strong>
+                                    ) : s.startsWith("- ") ? (
+                                      "• " + s.slice(2)
+                                    ) : /^\[[ x]\]/.test(s) ? (
+                                      <>
+                                        <input
+                                          type="checkbox"
+                                          checked={s[1] === "x"}
+                                          onChange={() =>
+                                            save({
+                                              ...r,
+                                              data: {
+                                                ...r.data,
+                                                body: String(v)
+                                                  .split("\n")
+                                                  .map((line, j) =>
+                                                    j === i
+                                                      ? (s[1] === "x"
+                                                          ? "[ ]"
+                                                          : "[x]") + s.slice(3)
+                                                      : line,
+                                                  )
+                                                  .join("\n"),
+                                              },
+                                            })
+                                          }
+                                        />
+                                        {s.slice(3)}
+                                      </>
+                                    ) : (
+                                      s
+                                    )}
+                                  </span>
+                                ))
+                            : choices[k]
+                              ? rows.find((o) => o.id === v)?.data.name
+                              : String(v)}
+                        </p>
+                      ))}
                   {["Content", "Note"].includes(page) && (
                     <>
-                      {files.filter((f) => f.record === r.id).map(preview)}
+                      {page === "Note" &&
+                        files.filter((f) => f.record === r.id).map(preview)}
                       {picker(r.id)}
                     </>
                   )}
                   {page === "Content" && (
                     <>
-<button onClick={()=>addLinks(r)}>Record publication</button>
+                      <button onClick={() => addLinks(r)}>
+                        Record publication
+                      </button>
                       {rows
                         .filter(
                           (p) =>
@@ -1039,9 +1322,23 @@ const section=Object.keys(sections).find(k=>sections[k].includes(page))||'Client
           <p>Planned for a later phase.</p>
         )}
       </main>
-{focused&&<Detail key={focused.id} row={focused} rows={rows} files={files} close={()=>inspect('')} edit={open} move={view} link={addLinks}/>}
- {edit && (
-        <dialog ref={dialog} onCancel={e=>busy?e.preventDefault():open(null)}>
+      {focused && (
+        <Detail
+          key={focused.id}
+          row={focused}
+          rows={rows}
+          files={files}
+          close={() => inspect("")}
+          edit={open}
+          move={view}
+          link={addLinks}
+        />
+      )}
+      {edit && (
+        <dialog
+          ref={dialog}
+          onCancel={(e) => (busy ? e.preventDefault() : open(null))}
+        >
           <form
             onSubmit={(e) => {
               e.preventDefault();
@@ -1049,9 +1346,11 @@ const section=Object.keys(sections).find(k=>sections[k].includes(page))||'Client
             }}
           >
             <h2>
-              {linkOnly?'Add links · '+d.name:(edit.version?'Edit ':'New ')+edit.kind.toLowerCase()}
+              {linkOnly
+                ? "Add links · " + d.name
+                : (edit.version ? "Edit " : "New ") + edit.kind.toLowerCase()}
             </h2>
-            {!linkOnly&&edit.client && (
+            {!linkOnly && edit.client && (
               <label>
                 Client
                 <select
@@ -1067,130 +1366,148 @@ const section=Object.keys(sections).find(k=>sections[k].includes(page))||'Client
                 </select>
               </label>
             )}
-            {!linkOnly&&forms[edit.kind].split(" ").map((k) => (
-              <label key={k}>
-                {label(k)}
-                {k === "pinned" ? (
-                  <input
-                    type="checkbox"
-                    checked={!!d[k]}
-                    onChange={(e) => change(k, e.target.checked)}
-                  />
-                ) : choices[k] ? (
-                  <select
-                    required={!["Task", "Note"].includes(edit.kind)}
-                    value={d[k] || ""}
-                    onChange={(e) => change(k, e.target.value || undefined)}
-                  >
-                    <option value="">Choose…</option>
-                    {rows
-                      .filter(
-                        (r) =>
-                          r.kind === choices[k] &&
-                          (!r.client || r.client === edit.client) &&
-                          (!r.data.archived || r.id === d[k]),
-                      )
-                      .sort((a, b) => a.data.position - b.data.position)
-                      .map((r) => (
-                        <option key={r.id} value={r.id}>
-                          {r.data.name}
-                        </option>
+            {!linkOnly &&
+              forms[edit.kind].split(" ").map((k) => (
+                <label key={k}>
+                  {label(k)}
+                  {k === "pinned" ? (
+                    <input
+                      type="checkbox"
+                      checked={!!d[k]}
+                      onChange={(e) => change(k, e.target.checked)}
+                    />
+                  ) : choices[k] ? (
+                    <select
+                      required={!["Task", "Note"].includes(edit.kind)}
+                      value={d[k] || ""}
+                      onChange={(e) => change(k, e.target.value || undefined)}
+                    >
+                      <option value="">Choose…</option>
+                      {rows
+                        .filter(
+                          (r) =>
+                            r.kind === choices[k] &&
+                            (!r.client || r.client === edit.client) &&
+                            (!r.data.archived || r.id === d[k]),
+                        )
+                        .sort((a, b) => a.data.position - b.data.position)
+                        .map((r) => (
+                          <option key={r.id} value={r.id}>
+                            {r.data.name}
+                          </option>
+                        ))}
+                    </select>
+                  ) : k === "logo" ? (
+                    <input
+                      type="file"
+                      accept="image/jpeg,image/png,image/webp"
+                      onChange={(e) => {
+                        const f = e.target.files?.[0];
+                        if (!f) return;
+                        if (f.size > 280000) return err("Logo too large");
+                        const reader = new FileReader();
+                        reader.onload = () => change(k, reader.result);
+                        reader.readAsDataURL(f);
+                      }}
+                    />
+                  ) : options[k] ? (
+                    <select
+                      required
+                      disabled={k === "category" && !!edit.version}
+                      value={d[k] || ""}
+                      onChange={(e) => change(k, e.target.value)}
+                    >
+                      <option value="">Choose…</option>
+                      {options[k].map((o) => (
+                        <option key={o}>{o}</option>
                       ))}
-                  </select>
-                ) : k === "logo" ? (
-                  <input
-                    type="file"
-                    accept="image/jpeg,image/png,image/webp"
-                    onChange={(e) => {
-                      const f = e.target.files?.[0];
-                      if (!f) return;
-                      if (f.size > 280000) return err("Logo too large");
-                      const reader = new FileReader();
-                      reader.onload = () => change(k, reader.result);
-                      reader.readAsDataURL(f);
-                    }}
-                  />
-                ) : options[k] ? (
-                  <select
-                    required
-                    disabled={k === "category" && !!edit.version}
-                    value={d[k] || ""}
-                    onChange={(e) => change(k, e.target.value)}
-                  >
-                    <option value="">Choose…</option>
-                    {options[k].map((o) => (
-                      <option key={o}>{o}</option>
-                    ))}
-                  </select>
-                ) : [
-                    "description",
-                    "guidelines",
-                    "caption",
-                    "feedback",
-                    "body",
-                  ].includes(k) ? (
-                  <textarea
-                    value={d[k] || ""}
-                    onChange={(e) => change(k, e.target.value)}
-                  />
-                ) : (
-                  <input
-                    required={["name", "position"].includes(k)}
-                    type={
-                      k === "month"
-                        ? "month"
-                        : ["day", "start", "end", "renewal", "due"].includes(k)
-                          ? "date"
-                          : k === "actual" && d.actual?.length === 10
+                    </select>
+                  ) : [
+                      "description",
+                      "guidelines",
+                      "caption",
+                      "feedback",
+                      "body",
+                    ].includes(k) ? (
+                    <textarea
+                      value={d[k] || ""}
+                      onChange={(e) => change(k, e.target.value)}
+                    />
+                  ) : (
+                    <input
+                      required={["name", "position"].includes(k)}
+                      type={
+                        k === "month"
+                          ? "month"
+                          : ["day", "start", "end", "renewal", "due"].includes(
+                                k,
+                              )
                             ? "date"
-                            : ["planned", "actual", "completed"].includes(k)
-                              ? "datetime-local"
-                              : [
-                                    "views",
-                                    "likes",
-                                    "reach",
-                                    "shares",
-                                    "amount",
-                                    "budget",
-                                    "quantity",
-                                    "position",
-                                    "lead",
-                                  ].includes(k)
-                                ? "number"
-                                : k === "website"
-                                  ? "url"
-                                  : ["email", "color"].includes(k)
-                                    ? k
-                                    : "text"
-                    }
-                    value={d[k] ?? (k === "color" ? "#4058da" : "")}
-                    onChange={(e) =>
-                      change(
-                        k,
-                        e.target.type === "number"
-                          ? e.target.valueAsNumber
-                          : e.target.value,
-                      )
-                    }
-                  />
+                            : k === "actual" && d.actual?.length === 10
+                              ? "date"
+                              : ["planned", "actual", "completed"].includes(k)
+                                ? "datetime-local"
+                                : [
+                                      "views",
+                                      "likes",
+                                      "reach",
+                                      "shares",
+                                      "amount",
+                                      "budget",
+                                      "quantity",
+                                      "position",
+                                      "lead",
+                                    ].includes(k)
+                                  ? "number"
+                                  : k === "website"
+                                    ? "url"
+                                    : ["email", "color"].includes(k)
+                                      ? k
+                                      : "text"
+                      }
+                      value={d[k] ?? (k === "color" ? "#4058da" : "")}
+                      onChange={(e) =>
+                        change(
+                          k,
+                          e.target.type === "number"
+                            ? e.target.valueAsNumber
+                            : e.target.value,
+                        )
+                      }
+                    />
+                  )}
+                </label>
+              ))}
+            {edit.kind === "Content" && (!edit.version || linkOnly) && (
+              <>
+                {!linkOnly && (
+                  <label>
+                    Media and thumbnail
+                    <input
+                      type="file"
+                      multiple
+                      accept="image/png,image/jpeg,image/webp,video/mp4,video/webm,video/quicktime"
+                      onChange={(e) => attach(Array.from(e.target.files || []))}
+                    />
+                  </label>
                 )}
-              </label>
-            ))}
-{edit.kind==='Content'&&(!edit.version||linkOnly)&&<>
- {!linkOnly&&<label>Media and thumbnail<input type="file" multiple accept="image/png,image/jpeg,image/webp,video/mp4,video/webm,video/quicktime" onChange={e=>attach(Array.from(e.target.files||[]))}/></label>}
- <Links links={links} set={setLinks}/></>}
- {notice}
- <section>
+                <Links links={links} set={setLinks} />
+              </>
+            )}
+            {notice}
+            <section>
               <button
                 type="button"
                 onClick={() => {
-                  if(!busy)open(null);
+                  if (!busy) open(null);
                   err("");
                 }}
               >
                 Cancel
               </button>
-              <button disabled={busy} className="primary">{busy?"Saving…":"Save"}</button>
+              <button disabled={busy} className="primary">
+                {busy ? "Saving…" : "Save"}
+              </button>
             </section>
           </form>
         </dialog>
