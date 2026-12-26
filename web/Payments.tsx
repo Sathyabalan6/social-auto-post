@@ -106,14 +106,101 @@ export function Account({ rows, client }: { rows: Row[]; client: string }) {
     </>
   );
 }
+
+const proofTypes = ".jpg,.jpeg,.png,.webp,.pdf";
+function proofError(file: File) {
+  if (!/\.(jpe?g|png|webp|pdf)$/i.test(file.name) || !file.size)
+    return "Choose a JPG, PNG, WebP image or PDF receipt.";
+  if (file.size > 20 * 1024 * 1024) return "Choose proof up to 20 MB.";
+  if (file.name.length > 180) return "Shorten the file name to 180 characters.";
+  return "";
+}
+type AttachProof = (row: Row, file: File) => Promise<void>;
+function Proofs({
+  row,
+  files,
+  attach,
+}: {
+  row: Row;
+  files: Data[];
+  attach: AttachProof;
+}) {
+  const picker = useRef<HTMLInputElement>(null);
+  const [error, warn] = useState(""),
+    [busy, saving] = useState(false);
+  return (
+    <div className="paymentProof">
+      {files.map((f) => (
+        <div key={f.id} className="proofFile">
+          {f.mime !== "application/pdf" && (
+            <a href={"/api/files/" + f.id} target="_blank" rel="noreferrer">
+              <img
+                alt="View payment proof"
+                src={"/api/files/" + f.id + "?preview=1"}
+              />
+            </a>
+          )}
+          <a href={"/api/files/" + f.id + "?download=1"} download={f.name}>
+            Download · {f.name}
+          </a>
+        </div>
+      ))}
+      <input
+        type="file"
+        ref={picker}
+        hidden
+        aria-label="Attach payment proof"
+        accept={proofTypes}
+        onChange={async (e) => {
+          const file = e.target.files?.[0];
+          e.target.value = "";
+          if (!file) return;
+          const message = proofError(file);
+          warn(message);
+          if (message) return;
+          saving(true);
+          try {
+            await attach(row, file);
+          } catch (e) {
+            warn(
+              e instanceof TypeError
+                ? "Check the connection and reload to verify the attachment."
+                : (e as Error).message,
+            );
+          } finally {
+            saving(false);
+          }
+        }}
+      />
+      <button
+        type="button"
+        disabled={busy}
+        onClick={() => picker.current?.click()}
+      >
+        {busy ? "Uploading…" : "+ Add proof"}
+      </button>
+      {error && <span role="alert">{error}</span>}
+    </div>
+  );
+}
 type Props = {
+  proofs: Data[];
+  attachProof: AttachProof;
   rows: Row[];
   scope: string;
   edit: (r: Row) => void;
   add: (kind: string) => void;
   save: (r: Row) => void;
 };
-export function Payments({ rows, scope, edit, add, save }: Props) {
+export function Payments({
+  rows,
+  scope,
+  edit,
+  add,
+  save,
+  proofs,
+  attachProof,
+}: Props) {
   const { receipts, dues } = ledger(rows, scope);
   const client = (id: string | null) =>
     rows.find((c) => c.id === id)?.data.name;
@@ -168,6 +255,11 @@ export function Payments({ rows, scope, edit, add, save }: Props) {
                   <strong>{money(p.data.amount, currencyOf(p, rows))}</strong>
                   <button onClick={() => edit(p)}>Edit</button>
                 </div>
+                <Proofs
+                  row={p}
+                  files={proofs.filter((f) => f.record === p.id)}
+                  attach={attachProof}
+                />
               </div>
             ))}
           </article>
@@ -236,7 +328,7 @@ type FormProps = {
   row: Row;
   rows: Row[];
   cancel: () => void;
-  submit: (r: Row, next?: Row) => Promise<void>;
+  submit: (r: Row, next?: Row, proof?: File) => Promise<void>;
   error: string;
 };
 export function PaymentForm({ row, rows, cancel, submit, error }: FormProps) {
@@ -259,6 +351,8 @@ export function PaymentForm({ row, rows, cancel, submit, error }: FormProps) {
     [nextName, reason] = useState("");
   const [errors, warn] = useState<Record<string, string>>({}),
     [busy, saving] = useState(false);
+  const proofInput = useRef<HTMLInputElement>(null);
+  const [proof, chooseProof] = useState<File>();
   const nextId = useRef(crypto.randomUUID());
   const { dues } = ledger(
     rows.filter((p) => p.id !== row.id),
@@ -277,6 +371,7 @@ export function PaymentForm({ row, rows, cancel, submit, error }: FormProps) {
     e.preventDefault();
     if (busy) return;
     const issues: Record<string, string> = {};
+    if (proof && proofError(proof)) issues.proof = proofError(proof);
     if (!client) issues.client = "Choose a client.";
     if (!day)
       issues.day = received
@@ -339,6 +434,7 @@ export function PaymentForm({ row, rows, cancel, submit, error }: FormProps) {
               },
             }
           : undefined,
+        proof,
       );
     } finally {
       saving(false);
@@ -534,6 +630,36 @@ export function PaymentForm({ row, rows, cancel, submit, error }: FormProps) {
             {label("nextName")}
           </label>
         </fieldset>
+      )}
+      {received && (
+        <>
+          <label>
+            Payment proof (optional)
+            <input
+              ref={proofInput}
+              name="proof"
+              type="file"
+              accept={proofTypes}
+              disabled={busy}
+              onChange={(e) => chooseProof(e.target.files?.[0])}
+            />
+            {label("proof")}
+          </label>
+          <small>JPG, PNG, WebP or PDF · Up to 20 MB</small>
+          {proof && (
+            <button
+              type="button"
+              disabled={busy}
+              onClick={() => {
+                if (proofInput.current) proofInput.current.value = "";
+                chooseProof(undefined);
+                warn({ ...errors, proof: "" });
+              }}
+            >
+              Clear file
+            </button>
+          )}
+        </>
       )}
       {error && <p role="alert">{error}</p>}
       <section>

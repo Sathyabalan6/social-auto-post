@@ -167,10 +167,12 @@ function App() {
   const [events, setEvents] = state<Data[]>([]);
   const [removed, trash] = state<Data[]>([]);
   const [storage, usage] = state<Data>({});
-  const [files, setFiles] = state<Data[]>([]),
+  const [allFiles, setFiles] = state<Data[]>([]),
     [progress, percent] = state(""),
     [month, filterMonth] = state(""),
     [mime, filterMime] = state("");
+  const files = allFiles.filter((f) => !f.paymentProof),
+    proofs = allFiles.filter((f) => f.paymentProof);
   const clients = rows.filter((r) => r.kind === "Client"),
     current = clients.find((r) => r.id === scope);
   useEffect(() => {
@@ -397,34 +399,68 @@ function App() {
     if (r.kind === "Client") go("Client", r.id);
     else inspect(r.kind === "Publication" ? r.data.content : r.id);
   }
-  async function savePayment(row: Row, next?: Row) {
+  async function uploadProof(row: Row, file: File) {
+    if (!online || pending.length || conflict)
+      throw Error("Reconnect and sync your changes before attaching proof.");
+    const response = await fetch(
+      "/api/files/" + row.id + "?" + new URLSearchParams({ name: file.name }),
+      {
+        method: "POST",
+        body: file,
+        headers: { "Content-Type": "application/octet-stream" },
+      },
+    );
+    if (!response.ok)
+      throw Error(
+        (await response.json().catch(() => null))?.error ||
+          "Could not upload this receipt.",
+      );
+  }
+  async function savePayment(row: Row, next?: Row, proof?: File) {
     err("");
-    if (!next) return save(row);
+    if (!next && !proof) return save(row);
     if (!online || pending.length || conflict)
       return err(
-        "Reconnect and sync pending changes to save both payments together.",
+        proof
+          ? "Reconnect to save with proof, or clear the file and attach it later."
+          : "Reconnect and sync pending changes to save both payments together.",
       );
     saving(true);
     try {
-      const result = await api("import", {
-        items: [row, next].map((item) => ({
-          ...item,
-          op: crypto.randomUUID(),
-        })),
-        commit: true,
-      });
-      if (!result.applied)
-        return err(
-          result.errors
-            .map(
-              (e: Data) =>
-                (e.row === 2 ? "Next payment — " : "Payment received — ") +
-                e.message,
-            )
-            .join(" "),
-        );
+      if (next) {
+        const result = await api("import", {
+          items: [row, next].map((item) => ({
+            ...item,
+            op: crypto.randomUUID(),
+          })),
+          commit: true,
+        });
+        if (!result.applied)
+          return err(
+            result.errors
+              .map(
+                (e: Data) =>
+                  (e.row === 2 ? "Next payment — " : "Payment received — ") +
+                  e.message,
+              )
+              .join(" "),
+          );
+      } else await api("records", { ...row, op: crypto.randomUUID() });
+      let warning = "";
+      if (proof)
+        try {
+          await uploadProof(row, proof);
+        } catch (e) {
+          warning =
+            "Payment saved. " +
+            (e instanceof TypeError
+              ? "Receipt upload could not be confirmed."
+              : (e as Error).message) +
+            " Check payment history and use Add proof if needed.";
+        }
       open(null);
       await load();
+      if (warning) err(warning);
     } catch (e) {
       if (e instanceof TypeError)
         err(
@@ -1082,6 +1118,11 @@ function App() {
           )
         ) : billingPage ? (
           <Payments
+            proofs={proofs}
+            attachProof={async (row, file) => {
+              await uploadProof(row, file);
+              setFiles(await api("files"));
+            }}
             rows={rows}
             scope={scope}
             edit={(r) => {

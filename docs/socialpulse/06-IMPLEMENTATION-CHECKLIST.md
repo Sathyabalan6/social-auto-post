@@ -161,5 +161,6 @@ Status: **in progress**. This is the master backlog and definition of done, not 
 - [x] Show checklist counts on calendar cards.
 
 ### Payment history follow-up
-- [ ] Keep payment amounts and actions intact alongside long descriptions.
-- [ ] Attach and retrieve payment proof separately from creative media.
+- [x] Keep payment amounts and actions intact alongside long descriptions.
+- [x] Attach and retrieve payment proof separately from creative media.
+- [x] Test desktop and mobile payment history, image and PDF downloads, and rejected attachments. All 21 tests, build and lint passed. Verified saved records and file metadata against the backup after restart.

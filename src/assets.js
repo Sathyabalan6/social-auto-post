@@ -23,11 +23,11 @@ class Disk {
     if (!/^[a-f0-9-]{36}(\.jpg)?$/.test(key)) fail("Invalid storage key");
     return path.join(this.dir, key);
   }
-  async put(req, key, ext) {
+  async put(req, key, ext, proof = false) {
     const file = this.file(key),
       hash = crypto.createHash("sha256");
     let bytes = 0;
-    const limit = (ext === "pdf" ? 20 : 512) * 1024 * 1024;
+    const limit = (proof || ext === "pdf" ? 20 : 512) * 1024 * 1024;
     const space = fs.statfsSync(this.dir);
     if (
       space.bavail * space.bsize <
@@ -143,15 +143,15 @@ module.exports = function assets(app, db, root) {
     res.json(
       db
         .prepare(
-          "select * from files where id not in(select file from removed) order by created desc",
+          "select files.*, records.kind='Payment' as paymentProof from files join records on records.id=files.record where files.id not in(select file from removed) order by files.created desc",
         )
         .all(),
     ),
   );
   app.post("/api/files/:record", async (req, res) => {
     const r = get(db, req.params.record);
-    if (!r || !["Content", "Note"].includes(r.kind))
-      fail("Select content or a note");
+    if (!r || !["Content", "Note", "Payment"].includes(r.kind))
+      fail("Select content, a note or a payment.");
     const { name, parent } = req.query;
     if (
       typeof name !== "string" ||
@@ -161,6 +161,11 @@ module.exports = function assets(app, db, root) {
     )
       fail("Invalid filename");
     const ext = path.extname(name).slice(1).toLowerCase();
+    const proof = r.kind === "Payment";
+    if (proof && (r.data.archived || parent))
+      fail("Choose an active payment for this receipt.");
+    if (proof && !["png", "jpg", "jpeg", "webp", "pdf"].includes(ext))
+      fail("Choose a PNG, JPG, WebP or PDF receipt.");
     if (!Object.hasOwn(formats, ext)) fail("Unsupported format");
     if (
       parent &&
@@ -172,28 +177,40 @@ module.exports = function assets(app, db, root) {
     )
       fail("Wrong revision");
     const id = crypto.randomUUID();
-    let info;
     try {
-      info = await disk.put(req, id, ext);
+      const info = await disk.put(req, id, ext, proof);
+      transaction(db, () =>
+        db
+          .prepare("insert into files values(?,?,?,?,?,?,?,?,?)")
+          .run(
+            id,
+            r.id,
+            r.client,
+            name,
+            parent || null,
+            info.bytes,
+            info.mime,
+            info.digest,
+            new Date().toISOString(),
+          ),
+      );
     } catch (e) {
+      // Only discard the uncommitted upload for this fresh, server-generated ID.
+      if (
+        proof &&
+        e.code !== "EEXIST" &&
+        !db.prepare("select 1 from files where id=?").get(id)
+      ) {
+        for (const key of [id, id + ".jpg"]) {
+          await fs.promises.unlink(disk.file(key)).catch((error) => {
+            if (error.code !== "ENOENT")
+              console.error("Receipt cleanup", error.code);
+          });
+        }
+      }
       if (e.code === "ENOSPC") fail("Insufficient disk space", 507);
       throw e;
     }
-    transaction(db, () =>
-      db
-        .prepare("insert into files values(?,?,?,?,?,?,?,?,?)")
-        .run(
-          id,
-          r.id,
-          r.client,
-          name,
-          parent || null,
-          info.bytes,
-          info.mime,
-          info.digest,
-          new Date().toISOString(),
-        ),
-    );
     res.json({ id });
   });
   app.get("/api/files/:id", (req, res) => {

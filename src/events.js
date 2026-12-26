@@ -92,6 +92,7 @@ function events(db, scope) {
         previous = item;
       }
     }
+    if (r.kind === "Payment") continue;
     for (const f of db
       .prepare(
         "select * from files where record=? and id not in(select file from removed)",

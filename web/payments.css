@@ -13,15 +13,17 @@
   padding: 16px 0;
 }
 .receipt {
-  display: flex;
-  justify-content: space-between;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) max-content;
   gap: 10px;
-  align-items: center;
+  align-items: start;
 }
 .receipt > div {
   min-width: 0;
 }
-.receipt > div:last-child {
+.receipt > div:nth-child(2) {
+  white-space: nowrap;
+  font-variant-numeric: tabular-nums;
   text-align: right;
 }
 .receipt small,
@@ -81,9 +83,44 @@
     padding: 16px;
   }
   .receipt {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .receipt > div:nth-child(2) {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 6px;
     flex-wrap: wrap;
   }
   .payments h1 {
     margin-bottom: 4px;
   }
+}
+
+.receipt > div:first-child {
+  overflow-wrap: anywhere;
+}
+.paymentProof {
+  grid-column: 1/-1;
+  display: grid;
+  justify-items: start;
+  gap: 6px;
+}
+.proofFile {
+  display: flex;
+  gap: 10px;
+  align-items: center;
+  max-width: 100%;
+  font-size: 14px;
+  overflow-wrap: anywhere;
+}
+.proofFile img {
+  width: 56px;
+  height: 48px;
+  object-fit: contain;
+  background: var(--bg);
+  border-radius: 6px;
+}
+.night .paymentProof [role="alert"] {
+  color: #ffadb5;
 }
