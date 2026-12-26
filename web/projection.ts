@@ -16,6 +16,11 @@ export function project(
     const source = records.get(e.source);
     if (!source || source.data.archived) continue;
     if (["Created", "Uploaded"].includes(e.label) && !history) continue;
+    if ((e.historyOnly && !timeline) || (e.calendarOnly && timeline)) continue;
+    if (e.historyOnly) {
+      result.push(e);
+      continue;
+    }
     if (e.kind === "Task") {
       const { planned, checklist, completed } = source.data;
       if (
@@ -26,14 +31,15 @@ export function project(
         continue;
       result.push({
         ...e,
-        status: completed ? "Completed" : "Open",
-        done: !!completed,
-        progress: checklist
-          ? checklist.filter((item: { done: boolean }) => item.done).length +
-            "/" +
-            checklist.length +
-            " completed"
-          : undefined,
+        status: !timeline && completed ? "Completed" : "Open",
+        done: !timeline && !!completed,
+        progress:
+          checklist && !timeline
+            ? checklist.filter((item: { done: boolean }) => item.done).length +
+              "/" +
+              checklist.length +
+              " completed"
+            : undefined,
       });
       continue;
     }
@@ -64,7 +70,10 @@ export function project(
       card.publications.push(source);
       if (!card.platforms.includes(source.data.platform))
         card.platforms.push(source.data.platform);
-      if (card.time !== e.time) card.time = date;
+      if (card.time !== e.time) {
+        card.time = date;
+        card.multiple = true;
+      }
       continue;
     }
     if (e.label === "Note" && source.data.content) {

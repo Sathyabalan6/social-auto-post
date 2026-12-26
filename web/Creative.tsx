@@ -181,6 +181,23 @@ export function Detail({
           </p>
         ))}
       <section>
+        {d.planned && !d.completed && !d.archived && (
+          <button
+            disabled={busy}
+            onClick={() => {
+              change(row);
+              requestAnimationFrame(() =>
+                document
+                  .querySelector<HTMLInputElement>(
+                    'dialog[open] [data-field="planned"] input',
+                  )
+                  ?.focus(),
+              );
+            }}
+          >
+            Reschedule
+          </button>
+        )}
         <button disabled={busy} onClick={() => change(row)}>
           Edit {row.kind.toLowerCase()}
         </button>

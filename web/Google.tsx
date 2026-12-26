@@ -4,7 +4,10 @@ export function Google({ api }: { api: (p: string, b?: any) => Promise<any> }) {
     [error, err] = useState("");
   const load = () =>
     api("calendar")
-      .then(set)
+      .then((result) => {
+        set(result);
+        err("");
+      })
       .catch((e) => err(e.message));
   useEffect(() => {
     load();
@@ -15,8 +18,10 @@ export function Google({ api }: { api: (p: string, b?: any) => Promise<any> }) {
     <article>
       <h2>Google Calendar</h2>
       <p>
-        One way · only event kind, time and reminder. Disconnect pauses sync and
-        removes the local token. Revoke access separately in Google.
+        One way · selected event types across all clients, including personal
+        tasks if Tasks are enabled. Only event kind, time and reminder are sent.
+        Names and notes stay local. Disconnect pauses sync and removes the local
+        token. Revoke access separately in Google.
       </p>
       {error && <p role="alert">{error}</p>}
       {status?.connected ? (

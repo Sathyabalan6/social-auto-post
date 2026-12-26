@@ -1,3 +1,4 @@
+import { advance, noteItems } from "./schedule";
 import { compareTasks, taskTime } from "./taskDisplay";
 import {
   emptyChecklist,
@@ -146,6 +147,7 @@ function App() {
   const focused = rows.find((r) => r.id === detail);
   useEffect(() => {
     if (!edit) {
+      chooseClients([]);
       setLinks([]);
       linkMode(false);
       attach([]);
@@ -318,9 +320,14 @@ function App() {
     window.addEventListener("hashchange", route);
     return () => window.removeEventListener("hashchange", route);
   }, []);
+  const [extraClients, chooseClients] = state<string[]>([]);
+  const [taskFilter, filterTasks] = state("All");
   const billingPage = page === "Billing" || page === "Payment";
   function add(kind = page, data: Data = {}) {
     err("");
+    if (kind === "Note")
+      data = { day: today().slice(0, 10), type: "General", ...data };
+    if (kind === "Reminder") data = { type: "Reminder", ...data };
     if (
       kind === "Task" &&
       !clients.some((c) => !c.data.archived) &&
@@ -490,6 +497,73 @@ function App() {
   }
   async function submit(r: Row) {
     if (busy) return;
+    if (r.kind === "Festival" && !r.version && extraClients.length) {
+      if (!online || pending.length || conflict)
+        return err("Sync before adding dates to multiple clients.");
+      const items = [...new Set([r.client, ...extraClients])].map(
+        (client, i) => ({
+          ...r,
+          id: i ? crypto.randomUUID() : r.id,
+          client,
+          op: crypto.randomUUID(),
+        }),
+      );
+      saving(true);
+      try {
+        const result = await api("import", { items, commit: true });
+        if (!result.applied)
+          return err(
+            result.errors
+              .map(
+                (e: Data) =>
+                  clients.find((c) => c.id === items[e.row - 1].client)?.data
+                    .name +
+                  " · " +
+                  e.message,
+              )
+              .join(" "),
+          );
+        open(null);
+        await load();
+      } catch (e) {
+        report(e as Error);
+      } finally {
+        saving(false);
+      }
+      return;
+    }
+    if (r.kind === "Reminder") {
+      const { repeat, count, ...data } = r.data;
+      if (!data.planned) return err("Choose a reminder date and time.");
+      if (!r.version && repeat && repeat !== "Once") {
+        if (!online || pending.length || conflict)
+          return err("Reconnect and sync before scheduling a series.");
+        if (!Number.isInteger(count) || count < 2 || count > 52)
+          return err("Choose 2 to 52 occurrences.");
+        saving(true);
+        try {
+          const items = Array.from({ length: count }, (_, i) => ({
+            ...r,
+            id: i ? crypto.randomUUID() : r.id,
+            op: crypto.randomUUID(),
+            data: { ...data, planned: advance(data.planned, repeat, i) },
+          }));
+          const result = await api("import", { items, commit: true });
+          if (!result.applied)
+            return err(result.errors[0]?.message || "Check reminder details.");
+          open(null);
+          await load();
+        } catch (e) {
+          report(e as Error);
+        } finally {
+          saving(false);
+        }
+        return;
+      }
+      return save({ ...r, data });
+    }
+    if (r.kind === "Note" && !r.data.body?.trim())
+      return err("Enter the note text.");
     if (r.kind === "Task") {
       const d = r.data;
       if (!d.name?.trim()) return err("Enter a task name.");
@@ -509,6 +583,13 @@ function App() {
           return err(
             "Enter at least one checklist item or choose Regular task.",
           );
+        const old = rows.find((x) => x.id === r.id)?.data.checklist;
+        if (
+          old &&
+          d.checklist.filter((x: Item) => x.text.trim()).length < old.length &&
+          !window.confirm("Remove saved checklist items?")
+        )
+          return;
         r = withItems(r, d.checklist);
       }
       saving(true);
@@ -608,6 +689,13 @@ function App() {
     .filter(
       (r) =>
         r.kind === page &&
+        (page !== "Task" ||
+          taskFilter === "All" ||
+          (taskFilter === "Completed"
+            ? !!r.data.completed
+            : !r.data.completed &&
+              (taskFilter !== "Overdue" ||
+                (!!r.data.planned && r.data.planned < today())))) &&
         (!scope ||
           page === "Workflow" ||
           r.client === scope ||
@@ -1030,7 +1118,13 @@ function App() {
                   add("Reminder", {
                     name: period + " CEO report",
                     type: "Report",
-                    planned: today().slice(0, 10) + "T17:00",
+                    repeat: period,
+                    count: 4,
+                    planned: advance(
+                      today().slice(0, 10) + "T17:00",
+                      "Daily",
+                      today().slice(11) >= "17:00" ? 1 : 0,
+                    ),
                     lead: 60,
                   })
                 }
@@ -1083,7 +1177,13 @@ function App() {
                 onClick={() =>
                   add("Festival", {
                     name,
-                    day: today().slice(0, 4) + "-" + day,
+                    day:
+                      String(
+                        Number(today().slice(0, 4)) +
+                          (day < today().slice(5, 10) ? 1 : 0),
+                      ) +
+                      "-" +
+                      day,
                   })
                 }
               >
@@ -1287,6 +1387,17 @@ function App() {
               />{" "}
               Archived
             </label>
+            {page === "Task" && (
+              <select
+                aria-label="Task status"
+                value={taskFilter}
+                onChange={(e) => filterTasks(e.target.value)}
+              >
+                {["All", "Open", "Overdue", "Completed"].map((s) => (
+                  <option key={s}>{s}</option>
+                ))}
+              </select>
+            )}
             <div className="grid">
               {list.map((r) => (
                 <article key={r.id} style={{ borderTopColor: r.data.color }}>
@@ -1329,7 +1440,64 @@ function App() {
                         : "Personal"}
                     </small>
                   )}
+                  {page === "Festival" && !arch && (
+                    <button
+                      onClick={() =>
+                        open({
+                          kind: "Content",
+                          id: crypto.randomUUID(),
+                          version: 0,
+                          client: r.client,
+                          data: {
+                            name: r.data.name,
+                            type: "Poster",
+                            planned: r.data.day + "T09:00",
+                            approval: "Pending",
+                          },
+                        })
+                      }
+                    >
+                      Create festival creative
+                    </button>
+                  )}
                   {taskActionsFor(r)}
+                  {page === "Reminder" && !arch && (
+                    <section>
+                      <button
+                        onClick={() =>
+                          save({
+                            ...r,
+                            data: {
+                              ...r.data,
+                              completed: r.data.completed ? undefined : today(),
+                            },
+                          })
+                        }
+                      >
+                        {r.data.completed ? "Reopen" : "Complete"}
+                      </button>
+                      {!r.data.completed && (
+                        <button
+                          onClick={() =>
+                            save({
+                              ...r,
+                              data: {
+                                ...r.data,
+                                lead: 0,
+                                planned: new Date(
+                                  Date.now() + 19800000 + 900000,
+                                )
+                                  .toISOString()
+                                  .slice(0, 16),
+                              },
+                            })
+                          }
+                        >
+                          Remind in 15 minutes
+                        </button>
+                      )}
+                    </section>
+                  )}
                   {page !== "Content" &&
                     Object.entries(r.data)
                       .filter(
@@ -1454,7 +1622,10 @@ function App() {
                               type: r.data.type,
                               source: r.id,
                               ...(kind === "Task"
-                                ? { description: r.data.body }
+                                ? {
+                                    description: r.data.body,
+                                    checklist: noteItems(r.data.body),
+                                  }
                                 : {}),
                             },
                           })
@@ -1649,7 +1820,7 @@ function App() {
                         ? "Client (optional)"
                         : "Client"}
                       <select
-                        disabled={!!edit.version}
+                        disabled={!!edit.version || !!d.source || !!d.campaign}
                         value={edit.client || ""}
                         onChange={(e) =>
                           open({ ...edit, client: e.target.value || null })
@@ -1680,6 +1851,29 @@ function App() {
                       </select>
                     </label>
                   )
+                )}
+                {edit.kind === "Festival" && !edit.version && (
+                  <details>
+                    <summary>Also schedule for other clients</summary>
+                    {clients
+                      .filter((c) => !c.data.archived && c.id !== edit.client)
+                      .map((c) => (
+                        <label key={c.id}>
+                          <input
+                            type="checkbox"
+                            checked={extraClients.includes(c.id)}
+                            onChange={(e) =>
+                              chooseClients(
+                                e.target.checked
+                                  ? [...extraClients, c.id]
+                                  : extraClients.filter((x) => x !== c.id),
+                              )
+                            }
+                          />
+                          {c.data.name}
+                        </label>
+                      ))}
+                  </details>
                 )}
                 {!linkOnly &&
                   forms[edit.kind].split(" ").map((k) =>
@@ -1963,6 +2157,62 @@ function App() {
                       </Fragment>
                     ),
                   )}
+                {edit.kind === "Reminder" && !edit.version && (
+                  <fieldset>
+                    <legend>Schedule</legend>
+                    <label>
+                      Repeat
+                      <select
+                        aria-label="Repeat"
+                        value={d.repeat || "Once"}
+                        onChange={(e) =>
+                          open({
+                            ...edit,
+                            data: {
+                              ...d,
+                              repeat: e.target.value,
+                              count: d.count || 4,
+                            },
+                          })
+                        }
+                      >
+                        {["Once", "Daily", "Weekly", "Monthly"].map((k) => (
+                          <option key={k}>{k}</option>
+                        ))}
+                      </select>
+                    </label>
+                    {d.repeat && d.repeat !== "Once" && (
+                      <>
+                        <label>
+                          Occurrences including first
+                          <input
+                            type="number"
+                            min="2"
+                            max="52"
+                            required
+                            value={d.count || ""}
+                            onChange={(e) =>
+                              change("count", Number(e.target.value))
+                            }
+                          />
+                        </label>
+                        <small>
+                          Creates separate reminders. Edit each date
+                          independently.
+                        </small>
+                        {d.planned && (
+                          <p>
+                            {Array.from(
+                              { length: Math.min(52, Math.max(0, d.count)) },
+                              (_, i) =>
+                                taskTime(advance(d.planned, d.repeat, i)),
+                            ).join(" · ")}
+                          </p>
+                        )}
+                      </>
+                    )}
+                  </fieldset>
+                )}
                 {edit.kind === "Content" && (!edit.version || linkOnly) && (
                   <>
                     {!linkOnly && (

@@ -99,3 +99,22 @@ test("normalized targets and archive-aware events", async (t) => {
   assert.deepEqual(await call("events"), []);
   assert.equal((await call("report")).delivered.length, 0);
 });
+
+test("monthly reminder preview and independent dates", async (t) => {
+  const { p, a, go, click, form, call } = await fixture(t);
+  await go("Reminder", a);
+  await click("+ New reminder");
+  await form.getByLabel("Name", { exact: true }).fill("Weekly review");
+  await form.getByLabel("Planned", { exact: true }).fill("2030-01-31T09:00");
+  await form.getByLabel("Repeat", { exact: true }).selectOption("Monthly");
+  await form.getByText(/28 Feb 2030/).waitFor();
+  await click("Save");
+  await form.waitFor({ state: "hidden" });
+  assert.deepEqual(
+    (await call("records"))
+      .filter((r) => r.kind === "Reminder")
+      .map((r) => r.data.planned.slice(0, 10))
+      .sort(),
+    ["2030-01-31", "2030-02-28", "2030-03-31", "2030-04-30"],
+  );
+});

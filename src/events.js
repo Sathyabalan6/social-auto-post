@@ -8,6 +8,12 @@ function events(db, scope) {
       )
       .all(scope, scope)
       .map((r) => ({ ...r, data: JSON.parse(r.data) }));
+  const workflows = new Map(
+    db
+      .prepare("select id,data from records where kind='Workflow'")
+      .all()
+      .map((w) => [w.id, JSON.parse(w.data).name]),
+  );
   const archivedClients = new Set(
     db
       .prepare(
@@ -31,7 +37,10 @@ function events(db, scope) {
     const d = r.data;
     if (d.archived || archivedClients.has(r.client)) continue;
     const status =
-      d.workflow || d.outcome || (d.completed ? "Completed" : "Open");
+      workflows.get(d.workflow) ||
+      d.workflow ||
+      d.outcome ||
+      (d.completed ? "Completed" : "Open");
     function emit(label, time, key = label, extra = {}) {
       if (time)
         list.push({
@@ -55,7 +64,31 @@ function events(db, scope) {
       notify: true,
       done: !!d.completed || published.has(r.id),
     });
-    emit("Completed", d.completed);
+    if (r.kind === "Task") {
+      let prior = false;
+      for (const change of db
+        .prepare(
+          "select data,stamp,version from changes where record=? order by version",
+        )
+        .all(r.id)) {
+        const { completed } = JSON.parse(change.data);
+        if (prior !== !!completed)
+          emit(
+            completed ? "Completed" : "Reopened",
+            completed || ist(change.stamp),
+            "history" + change.version,
+            {
+              historyOnly: true,
+              status: completed ? "Completed" : "Open",
+              done: !!completed,
+            },
+          );
+        prior = !!completed;
+      }
+    }
+    emit("Completed", d.completed, "completed", {
+      calendarOnly: r.kind === "Task",
+    });
     emit(d.outcome, d.actual, "actual");
     if (r.kind === "Note") emit("Note", d.day);
     else if (r.kind === "Festival")

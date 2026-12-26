@@ -97,6 +97,7 @@ const schemas = {
     content: id.optional(),
   }),
   Reminder: z.strictObject({
+    completed: optionalTime,
     ...common,
     planned: z.iso.datetime({ local: true }),
     lead,
@@ -321,7 +322,13 @@ function save(db, input) {
           bill: "Select an existing payment due.",
         }[field] || "Check the payment details and try again.",
       );
-    throw parsed.error;
+    fail(
+      "Check " +
+        (field || "the form") +
+        " for this " +
+        kind.toLowerCase() +
+        ". Enter a valid value before saving.",
+    );
   }
   const data = parsed.data;
   const done = db.prepare("select * from changes where op=?").get(op);
@@ -372,6 +379,16 @@ function save(db, input) {
       get(db, data.content)?.client !== client)
   )
     fail("Invalid content");
+  if (
+    kind === "Festival" &&
+    !data.archived &&
+    db
+      .prepare(
+        "select 1 from records where kind='Festival' and client=? and id!=? and lower(json_extract(data,'$.name'))=lower(?) and json_extract(data,'$.day')=? and coalesce(json_extract(data,'$.archived'),0)=0",
+      )
+      .get(client, key, data.name, data.day)
+  )
+    fail("This festival is already scheduled for this client and date.");
   if (kind === "Publication") {
     const content = get(db, data.content);
     if (content?.kind !== "Content" || content.client !== client)

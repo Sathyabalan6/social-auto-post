@@ -172,3 +172,8 @@ Status: **in progress**. This is the master backlog and definition of done, not 
 ## Phase 10 · Reconcile dashboard, targets and archived work
 - [x] Normalize target types and duplicate checks, show three-day lead, exclude archived work from counts and alerts, retain financial history.
 - [x] Align overdue and month-to-date logic, show separate overdue payments and work, and expand dashboard counts. Five tests passed.
+
+## Phase 11 · Improve tasks, reminders, notes and calendar
+- [x] Schedule 2–52 separate daily, weekly or monthly reminders with a preview, snooze or complete reminders, and clarify sync scope.
+- [x] Convert checklist notes, paste and reorder items, undo bulk completion, filter tasks and preserve timeline history.
+- [x] Add Today, Reschedule, month clamping, multi-client festivals and creative shortcuts. Seven tests passed including January 31 recurrence.

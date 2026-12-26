@@ -1,3 +1,4 @@
+import { advance } from "./schedule";
 import { taskTime } from "./taskDisplay";
 import React, { useState } from "react";
 import { project } from "./projection";
@@ -85,6 +86,7 @@ export function Agenda({
               : timeline
                 ? e.time.replace("T", " ")
                 : e.time.slice(11) || (e.label === "Festival" ? "All day" : ""),
+            e.multiple && "Multiple times",
             e.platforms && e.type,
           ]
             .filter(Boolean)
@@ -100,7 +102,8 @@ export function Agenda({
             ))}
           </span>
         )}
-        {e.editable &&
+        {!timeline &&
+          e.editable &&
           (e.done ? (
             " · Done"
           ) : e.time < today() ? (
@@ -145,7 +148,13 @@ export function Agenda({
               ))}
             </select>
             <button
-              onClick={() => date(shift(first, mode === "Month" ? -1 : -count))}
+              onClick={() =>
+                date(
+                  mode === "Month"
+                    ? advance(day, "Monthly", -1)
+                    : shift(first, -count),
+                )
+              }
             >
               Previous
             </button>
@@ -155,7 +164,18 @@ export function Agenda({
               value={day}
               onChange={(e) => e.target.value && date(e.target.value)}
             />
-            <button onClick={() => date(shift(first, count))}>Next</button>
+            <button
+              onClick={() =>
+                date(
+                  mode === "Month"
+                    ? advance(day, "Monthly", 1)
+                    : shift(first, count),
+                )
+              }
+            >
+              Next
+            </button>
+            <button onClick={() => date(today().slice(0, 10))}>Today</button>
           </>
         )}
         {["type", "status"].map((k) => (

@@ -62,8 +62,9 @@ export function ChecklistEditor({
       {items && (
         <>
           <small>
-            One item per line. Blank rows are skipped. Tick all items to
-            complete the task.
+            {items.filter((x) => x.text.trim()).length} items ready. Paste one
+            item per line. Alt + ↑ or ↓ moves a row. Blank rows are skipped.
+            Tick all items to complete the task.
           </small>
           {items.map((item, i) => (
             <div className="taskItem" key={i}>
@@ -75,8 +76,38 @@ export function ChecklistEditor({
                 onChange={(e) => update(i, { done: e.target.checked })}
               />
               <input
+                onKeyDownCapture={(e) => {
+                  if (e.altKey && ["ArrowUp", "ArrowDown"].includes(e.key)) {
+                    e.preventDefault();
+                    const j = i + (e.key === "ArrowUp" ? -1 : 1);
+                    if (items[j]) {
+                      const next = [...items];
+                      [next[i], next[j]] = [next[j], next[i]];
+                      change(next);
+                    }
+                  }
+                }}
                 aria-label={"Item " + (i + 1)}
                 placeholder={"Item " + (i + 1)}
+                onPaste={(e) => {
+                  const lines = e.clipboardData
+                    .getData("text")
+                    .split(/\r?\n/)
+                    .map((x) => x.trim())
+                    .filter(Boolean);
+                  if (lines.length < 2) return;
+                  e.preventDefault();
+                  const next = [
+                    ...items.slice(0, i),
+                    ...lines.map((text) => ({ text, done: false })),
+                    ...items.slice(i + 1).filter((x) => x.text.trim()),
+                  ];
+                  if (next.length > 100 || lines.some((x) => x.length > 500))
+                    return window.alert(
+                      "Use up to 100 items, each under 501 characters.",
+                    );
+                  change(next);
+                }}
                 maxLength={500}
                 value={item.text}
                 onChange={(e) =>
@@ -140,6 +171,9 @@ export function TaskActions({
     next: Item[];
     waiting: boolean;
   } | null>(null);
+  const [undo, remember] = useState<{ version: number; items: Item[] } | null>(
+    null,
+  );
   const waiting = attempt?.waiting;
   const displayed =
     attempt?.waiting && attempt.version === row.version ? attempt.next : items;
@@ -147,12 +181,20 @@ export function TaskActions({
   const done = items.filter((item) => item.done).length;
   async function update(index?: number) {
     if (locked) return;
-    const next = items.map((item, i) =>
-      index == null
-        ? { ...item, done: true }
-        : i === index
-          ? { ...item, done: !item.done }
-          : item,
+    const next =
+      index === -1 && undo
+        ? undo.items
+        : items.map((item, i) =>
+            index == null
+              ? { ...item, done: true }
+              : i === index
+                ? { ...item, done: !item.done }
+                : item,
+          );
+    remember(
+      index == null && items.length
+        ? { version: row.version + 1, items }
+        : null,
     );
     const request = { version: row.version, next };
     setAttempt({ ...request, waiting: true });
@@ -204,6 +246,11 @@ export function TaskActions({
               : row.data.completed
                 ? "Reopen"
                 : "Complete"}
+          </button>
+        )}
+        {undo?.version === row.version && !row.data.archived && (
+          <button type="button" disabled={locked} onClick={() => update(-1)}>
+            Undo completion
           </button>
         )}
         {failed ? (
