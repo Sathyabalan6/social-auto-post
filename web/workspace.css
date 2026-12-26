@@ -371,3 +371,185 @@ header {
   object-fit: contain;
   margin: 6px 0;
 }
+
+.plainFields {
+  display: contents;
+}
+dialog.clientEditor {
+  width: min(730px, 96vw);
+  max-width: 96vw;
+  max-height: 96dvh;
+  padding: 0;
+  overflow: hidden;
+  box-shadow: 0 22px 80px #10192c38;
+  overscroll-behavior: contain;
+}
+.clientEditor form {
+  --pad: clamp(14px, 3vw, 28px);
+  display: flex;
+  flex-direction: column;
+  max-height: min(90dvh, 860px);
+}
+.clientEditor h2 {
+  margin: 20px var(--pad) 12px;
+  font-size: 22px;
+}
+.clientJump {
+  display: flex;
+  gap: 8px;
+  padding: 0 var(--pad) 16px;
+  border-bottom: 1px solid var(--line);
+}
+.clientJump button {
+  flex: 1;
+  background: var(--bg);
+  font-size: 14px;
+  padding: 8px 4px;
+}
+.clientEditor form > section {
+  margin: 0;
+  padding: 14px var(--pad);
+  border-top: 1px solid var(--line);
+  justify-content: flex-end;
+  gap: 10px;
+  display: flex;
+}
+.clientEditor .primary {
+  min-width: 108px;
+}
+.clientEditor [role="alert"] {
+  margin: 6px var(--pad);
+}
+.clientFields {
+  overflow: auto;
+  overscroll-behavior: contain;
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 16px;
+  padding: 20px var(--pad) 26px;
+}
+.clientFields > label {
+  margin: 0;
+  font-weight: 600;
+  font-size: 14px;
+  min-width: 0;
+}
+.clientFields :is(input, textarea, select) {
+  font-size: 15px;
+  font-weight: 400;
+  min-width: 0;
+}
+.clientFields :is(input, textarea, select):focus-visible,
+.clientFields label:focus-within .logoBox {
+  outline: 2px solid var(--blue);
+  outline-offset: 2px;
+}
+.clientFields
+  :is(
+    [data-field="description"],
+    [data-field="services"],
+    [data-field="guidelines"],
+    [data-field="fonts"],
+    fieldset,
+    h3
+  ) {
+  grid-column: 1/-1;
+}
+.clientFields textarea {
+  resize: vertical;
+  min-height: 74px;
+}
+.clientFields fieldset {
+  margin: 0;
+  padding: 12px 16px 16px;
+  background: var(--bg);
+}
+.clientFields legend,
+.logoHeading {
+  font-size: 17px;
+  font-weight: 650;
+}
+.logoHeading {
+  margin: 4px 0 0;
+}
+.logoHeading small {
+  display: block;
+  font-size: 13px;
+  font-weight: 400;
+  color: var(--dim);
+}
+.clientFields label:has(input[type="file"]) {
+  position: relative;
+  cursor: pointer;
+}
+.clientFields input[type="file"] {
+  position: absolute;
+  width: 1px !important;
+  height: 1px;
+  min-height: 0 !important;
+  opacity: 0;
+  padding: 0;
+  bottom: 8px;
+}
+.logoBox {
+  margin-top: 6px;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  align-items: center;
+  justify-content: center;
+  border: 1px dashed var(--dim);
+  border-radius: 12px;
+  background: var(--bg);
+  height: 140px;
+  color: var(--dim);
+}
+.logoBox:hover {
+  border-color: var(--blue);
+}
+.logoBox span {
+  background: var(--panel);
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  padding: 5px 12px;
+  color: var(--ink);
+}
+.logoBox .brandPreview {
+  max-height: 70px;
+  max-width: 90%;
+  margin: 0;
+}
+.clientFields output {
+  float: right;
+  font-weight: 400;
+  color: var(--dim);
+}
+.clientFields input[type="color"] {
+  cursor: pointer;
+  padding: 4px 6px;
+  height: 43px;
+}
+@media (max-width: 560px) {
+  .clientFields {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 12px;
+  }
+  .clientEditor form {
+    max-height: 94dvh;
+  }
+  .clientEditor h2 {
+    margin-top: 12px;
+  }
+  .clientEditor form > section {
+    padding-block: 10px;
+  }
+  .clientFields :is(input, textarea, select) {
+    font-size: 16px;
+  }
+  .logoBox {
+    height: 112px;
+  }
+  .logoBox .brandPreview {
+    max-height: 54px;
+  }
+}

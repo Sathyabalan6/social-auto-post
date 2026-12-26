@@ -34,19 +34,35 @@ test("client social profiles preserve existing links and additional accounts", a
     .getByLabel("Instagram profile", { exact: true })
     .last()
     .fill("@second");
+  for (const width of [1200, 390]) {
+    await page.setViewportSize({ width, height: 800 });
+    await click("Branding");
+    const editor = page.locator(".clientEditor");
+    assert.ok(
+      await editor.evaluate((el) => {
+        const body = el.querySelector(".clientFields");
+        const heading = el.querySelector("h3").getBoundingClientRect();
+        return (
+          body.scrollWidth <= body.clientWidth &&
+          heading.top >= body.getBoundingClientRect().top - 1 &&
+          heading.bottom < body.getBoundingClientRect().bottom &&
+          el.querySelector(".primary").getBoundingClientRect().bottom <=
+            innerHeight
+        );
+      }),
+    );
+  }
   const wide = await page.evaluate(() => {
     const canvas = document.createElement("canvas");
     canvas.width = 300;
     canvas.height = 80;
     return canvas.toDataURL();
   });
-  await page
-    .getByLabel(/Landscape logo/)
-    .setInputFiles({
-      name: "wide.png",
-      mimeType: "image/png",
-      buffer: Buffer.from(wide.split(",")[1], "base64"),
-    });
+  await page.getByLabel(/Landscape logo/).setInputFiles({
+    name: "wide.png",
+    mimeType: "image/png",
+    buffer: Buffer.from(wide.split(",")[1], "base64"),
+  });
   await page.locator("dialog .brandPreview").nth(1).waitFor();
   await click("Save");
   await page.getByText("@second").waitFor();

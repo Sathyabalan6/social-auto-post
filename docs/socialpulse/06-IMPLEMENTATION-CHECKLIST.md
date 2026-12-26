@@ -133,3 +133,4 @@ Status: **in progress**. This is the master backlog and definition of done, not 
 ## Client social profiles
 - [x] Support multiple platforms and accounts per client. Verify existing links and new entries survive save and reload in a mobile browser.
 - [x] Store and preview standard and landscape logos independently. Confirm both survive reload using a temporary client.
+- [x] Improve client editor with section shortcuts, paired logo previews and persistent actions. Verify 390px and 1200px layouts.

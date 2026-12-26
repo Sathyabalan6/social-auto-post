@@ -68,7 +68,7 @@ export function ProfileFields({
     );
   }
   return (
-    <fieldset className="socialProfiles">
+    <fieldset tabIndex={-1} className="socialProfiles">
       <legend>Social profiles</legend>
       <small>
         Enter a profile link or @handle. Leave unused platforms blank.
