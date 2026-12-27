@@ -196,3 +196,6 @@ Status: **in progress**. This is the master backlog and definition of done, not 
 - [x] Confirm discards in record editors, improve required fields and keyboard focus, and compare offline edits field by field.
 - [x] Suggest workflow display order, flag ties and show affected creative counts before archive.
 - [x] Build, formatting and all 27 tests passed. After local restart, health, records, change history, file metadata, removal state and all 12 backed-up files verified.
+
+## Windows launcher
+- [x] Start on demand, reuse a running instance and reject an unrelated service. Windows Node 24 passed node --test checks/launch.test.js with a temporary loopback fixture. Desktop shortcut target verified and SocialPulse.cmd exited successfully with the existing app running.

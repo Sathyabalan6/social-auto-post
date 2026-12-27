@@ -27,3 +27,6 @@ Run npm run lint (Prettier check), npm run build (strict TypeScript and Vite) an
 Original license and authorship remain in LICENSE and package.json. Express, Helmet, Zod, React, React DOM, Vite, PapaParse, read-excel-file, pdf-lib, fflate, Prettier and the type packages are MIT. TypeScript, Playwright and idb-keyval are Apache-2.0. Refer to the lockfile for transitive packages. FFmpeg and Chrome are external installations and are not redistributed.
 
 A schedule or Published status never sends a social post. To review outstanding release work see [the checklist](docs/socialpulse/06-IMPLEMENTATION-CHECKLIST.md) and [evidence](docs/socialpulse/08-DECISIONS-AND-PROGRESS.md). The historical repository and local baseline are for recovery only. Keep the original .env, databases, uploads and backup-local private. Avoid staging unrelated folders.
+
+## Everyday Windows use
+After setup, double-click SocialPulse.cmd or create a desktop shortcut to it. Keep the project folder in place. The launcher checks the local server, starts it in the background if needed, and opens the default browser. Closing the tab leaves reminders running until you sign out or restart Windows. No automatic sign-in task is installed. Run npm run build after frontend changes and restart the server after backend changes.

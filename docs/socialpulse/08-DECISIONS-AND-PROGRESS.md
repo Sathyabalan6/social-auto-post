@@ -141,3 +141,6 @@ npm run lint, npm run build and npm test passed (12 tests, none skipped). Synthe
 INR entry uses rupees and up to two decimal places. Storage remains integer minor units. Existing linked payments retain their allocation. Saving a receipt together with a next payment uses an atomic batch requiring the local server. This tracks payments manually. Client overview and optional report billing show receipt and due amounts.
 
 Lint, production build and all 13 tests passed on Windows. Payment tests cover standalone receipts, fractional amounts, validation, scheduling, partial allocation and settlement, reload and client scope. Only synthetic data was entered. After server restart, records, changes, files and removed tables matched the verified private backup.
+
+## Windows daily startup
+Use an on-demand desktop shortcut and a detached Node server. No login task or new data directory. The shortcut uses the existing project path and inherited workspace settings. Verified the Windows launcher command with the server already running and tested cold-start logic using a temporary HTTP fixture. Did not restart the live workspace or test a full reboot.
