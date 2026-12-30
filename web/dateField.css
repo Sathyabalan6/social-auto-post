@@ -1,0 +1,171 @@
+.dateField {
+  min-width: 0;
+  max-width: 100%;
+}
+.dateField > label {
+  display: block;
+  margin: 0 0 5px;
+}
+.plainFields .dateField {
+  margin: 14px 0;
+}
+.dateEntry {
+  display: flex;
+  align-items: center;
+  border: 1px solid var(--line);
+  background: var(--panel);
+  border-radius: 11px;
+  min-width: 0;
+}
+.dateEntry:focus-within {
+  outline: 2px solid var(--blue);
+  outline-offset: 2px;
+}
+.dateEntry input {
+  width: 100%;
+  min-width: 0;
+  flex: 1;
+  border: 0;
+  background: transparent;
+  padding: 8px 4px 8px 10px;
+  font-variant-numeric: tabular-nums;
+  outline: none;
+  min-height: 42px;
+}
+.dateEntry input::-webkit-calendar-picker-indicator {
+  display: none;
+}
+.dateEntry button {
+  display: grid;
+  place-items: center;
+  flex: none;
+  width: 42px;
+  height: 42px;
+  padding: 0;
+  color: var(--blue);
+  border: 0;
+  background: color-mix(in srgb, var(--blue) 9%, var(--panel));
+}
+dialog.dayPicker {
+  margin: auto;
+  width: min(372px, 96vw);
+  max-width: 96vw;
+  max-height: 94dvh;
+  padding: 16px;
+  overflow: auto;
+  overscroll-behavior: contain;
+  box-shadow: 0 16px 60px #10153540;
+  font-size: 15px;
+  color: var(--ink);
+  font-weight: 400;
+}
+.dayPicker::backdrop {
+  background: #10162b66;
+  backdrop-filter: blur(3px);
+}
+.dayPicker
+  :is(.pickHeading, .pickMonth, .pickActions, .pickTime, .pickShortcuts) {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px;
+}
+.dayPicker button {
+  min-height: 42px;
+  padding: 0 8px;
+  font-size: 14px;
+  white-space: nowrap;
+}
+.dayPicker button:focus-visible {
+  outline: 2px solid var(--blue);
+  outline-offset: 1px;
+}
+.pickHeading {
+  color: var(--dim);
+  font-size: 14px;
+  border-bottom: 1px solid var(--line);
+  padding-bottom: 6px;
+}
+.pickMonth {
+  margin: 10px 0;
+  font-size: 18px;
+}
+.dayPicker :is(.pickHeading, .pickMonth) button {
+  width: 42px;
+  font-size: 24px;
+  font-weight: 400;
+  background: var(--bg);
+  border: none;
+}
+.pickDays {
+  display: grid;
+  grid-template-columns: repeat(7, minmax(0, 1fr));
+  gap: 3px;
+  text-align: center;
+  font-variant-numeric: tabular-nums;
+}
+.pickDays span {
+  font-size: 12px;
+  color: var(--dim);
+  padding: 4px 0;
+}
+.pickDays button {
+  background: transparent;
+  border: 1px solid transparent;
+  font-weight: 500;
+  padding: 0;
+}
+.pickDays button[aria-current="date"] {
+  border-color: var(--blue);
+}
+.dayPicker button:hover {
+  box-shadow: none;
+  background: var(--bg);
+  border-color: var(--blue);
+}
+.pickDays button[aria-pressed="true"],
+.dayPicker button.primary {
+  background: var(--blue);
+  color: white;
+  font-weight: 650;
+}
+.pickShortcuts,
+.pickTime,
+.pickActions {
+  margin-top: 12px;
+}
+.pickShortcuts button,
+.pickActions .primary {
+  flex: 1;
+}
+.pickTime,
+.pickActions {
+  padding-top: 12px;
+  border-top: 1px solid var(--line);
+}
+.pickTime input {
+  width: auto;
+  max-width: 65%;
+}
+@media (max-width: 400px) {
+  dialog.dayPicker {
+    padding: 11px;
+  }
+  .dayPicker button {
+    font-size: 13px;
+    padding-inline: 5px;
+  }
+}
+.dayPicker .pickShortcuts {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+}
+.dayPicker .pickShortcuts button {
+  white-space: normal;
+  line-height: 1.2;
+}
+.pickMonth select {
+  min-width: 0;
+  font-size: 16px;
+  padding: 7px;
+}

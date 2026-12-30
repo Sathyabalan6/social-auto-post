@@ -1,9 +1,14 @@
+import { advance } from "./schedule";
+import { money } from "./Payments";
+import { creativeState } from "./taskDisplay";
 import { taskTime, overdue } from "./taskDisplay";
 import React from "react";
 import { Avatar } from "./Workspace";
 import { today } from "./Agenda";
 import type { Row, Data } from "./main";
 export function Home({
+  online,
+  files,
   rows,
   summary,
   events,
@@ -11,6 +16,8 @@ export function Home({
   view,
   add,
 }: {
+  online: boolean;
+  files: Data[];
   rows: Row[];
   summary: Data;
   events: Data[];
@@ -38,11 +45,20 @@ export function Home({
     (r: Data) =>
       r.data.actual.startsWith(month) && r.data.actual.slice(0, 10) <= date,
   );
+  const { cancelled, complete, published } = creativeState(rows);
+  const finished = rows.filter(
+    (r) => complete.has(r.id) && active.has(r.client!) && !r.data.archived,
+  );
+  const production = finished.filter((r) =>
+    r.data.completed?.startsWith(month),
+  );
+  const unpublished = finished.filter((r) => !published.has(r.id));
   const pending = rows.filter(
     (r) =>
       r.kind === "Content" &&
       !r.data.archived &&
       active.has(r.client!) &&
+      !cancelled.has(r.id) &&
       r.data.approval === "Pending",
   );
   const targets = (summary.targets || []).filter(
@@ -79,14 +95,84 @@ export function Home({
     </>
   );
   const late = due.filter((e) => overdue(e, now));
+  const weekStart = advance(
+    date,
+    "Daily",
+    -((new Date(date).getUTCDay() + 6) % 7),
+  );
+  const works = rows.filter(
+    (r) => r.kind === "Content" && !r.data.archived && active.has(r.client!),
+  );
+  const attached = new Set(files.map((f) => f.record));
+  const noLinks = new Set(
+    rows
+      .filter(
+        (r) =>
+          r.kind === "Publication" &&
+          !r.data.archived &&
+          r.data.outcome === "Published" &&
+          !r.data.url,
+      )
+      .map((r) => r.data.content),
+  );
+  const since = advance(date, "Daily", -29);
+  const quiet = clients.filter(
+    (c) =>
+      !rows.some(
+        (r) =>
+          r.client === c.id &&
+          !r.data.archived &&
+          [
+            r.updated,
+            r.created,
+            r.data.actual,
+            r.data.completed,
+            r.data.day,
+          ].some((v) => v && v.slice(0, 10) >= since && v.slice(0, 10) <= date),
+      ),
+  );
+  const recent = works
+    .slice()
+    .sort((a, b) =>
+      (b.updated || b.created || "").localeCompare(
+        a.updated || a.created || "",
+      ),
+    )
+    .slice(0, 5);
+  const groups: Record<string, Row[]> = {
+    Yesterday: finished.filter(
+      (r) => r.data.completed?.slice(0, 10) === advance(date, "Daily", -1),
+    ),
+    "This week": finished.filter(
+      (r) =>
+        r.data.completed?.slice(0, 10) >= weekStart &&
+        r.data.completed?.slice(0, 10) <= date,
+    ),
+    ...(online
+      ? { "Missing media": works.filter((r) => !attached.has(r.id)) }
+      : {}),
+    "Missing links": works.filter((r) => noLinks.has(r.id)),
+    "Unknown work date": finished.filter((r) => !r.data.completed),
+    "Inactive for 30 days": quiet,
+    "Recently edited": recent,
+  };
+  const balances =
+    Object.entries(summary.outstanding || {})
+      .map(([code, v]) => money(Number(v), code))
+      .join(" · ") || "—";
   const matches: Data[] =
-    selected === "Overdue"
-      ? late
-      : selected === "Awaiting approval"
-        ? pending
-        : selected === "Delivered this month"
-          ? deliveries
-          : posts;
+    groups[selected] ??
+    (selected === "Completed this month"
+      ? production
+      : selected === "Completed without publication"
+        ? unpublished
+        : selected === "Overdue"
+          ? late
+          : selected === "Awaiting approval"
+            ? pending
+            : selected === "Delivered this month"
+              ? deliveries
+              : posts);
   return (
     <div className="workspace">
       <section>
@@ -109,6 +195,8 @@ export function Home({
       </section>
       <div className="numbers">
         {[
+          [production.length, "Completed this month", "Content"],
+          [unpublished.length, "Completed without publication", "Content"],
           [deliveries.length, "Delivered this month", "Analytics"],
           [posts.length, "Platform posts this month", "Analytics"],
           [pending.length, "Awaiting approval", "Content"],
@@ -124,6 +212,20 @@ export function Home({
           </button>
         ))}
       </div>
+      <section className="dailyTools">
+        <button onClick={() => go("Billing", "")}>
+          Outstanding · {balances}
+        </button>
+        {Object.entries(groups).map(([label, items]) => (
+          <button
+            key={label}
+            aria-pressed={selected === label}
+            onClick={() => choose(selected === label ? "" : label)}
+          >
+            {label} · {items.length}
+          </button>
+        ))}
+      </section>
       {selected && (
         <article>
           <section>
@@ -132,19 +234,34 @@ export function Home({
             </h2>
             <button onClick={() => choose("")}>Close</button>
           </section>
-          {matches.map((item) => (
-            <button
-              className="workRow"
-              key={item.id}
-              onClick={() =>
-                view(rows.find((r) => r.id === (item.source || item.id))!)
-              }
-            >
-              {item.title || item.data?.name} ·{" "}
-              {owned(item.client) || "Personal"} ·{" "}
-              {item.label || item.data?.platform || item.data?.type}
-            </button>
-          ))}
+          {selected === "Overdue"
+            ? [
+                ["Work", late.filter((e) => e.kind !== "Billing")],
+                ["Payments", late.filter((e) => e.kind === "Billing")],
+              ].map(
+                ([name, items]) =>
+                  (items as Data[]).length > 0 && (
+                    <div key={String(name)}>
+                      <h3>{String(name)}</h3>
+                      {work(items as Data[], "")}
+                    </div>
+                  ),
+              )
+            : matches.map((item) => (
+                <button
+                  className="workRow"
+                  key={item.id}
+                  onClick={() =>
+                    view(rows.find((r) => r.id === (item.source || item.id))!)
+                  }
+                >
+                  {item.title || item.data?.name} ·{" "}
+                  {item.kind === "Client"
+                    ? "Client"
+                    : owned(item.client) || "Personal"}{" "}
+                  · {item.label || item.data?.platform || item.data?.type}
+                </button>
+              ))}
           {!matches.length && <p>Nothing here yet.</p>}
         </article>
       )}
@@ -181,21 +298,14 @@ export function Home({
               <p>Create your first client to start tracking work.</p>
             )}
           </article>
-          <article>
-            <h2>Awaiting approval</h2>
-            {pending.map((r) => (
-              <button className="workRow" key={r.id} onClick={() => view(r)}>
-                {owned(r.client!)} · {r.data.name}
-              </button>
-            ))}
-            {!pending.length && <p>No pending approvals.</p>}
-          </article>
+
           <article>
             <h2>Monthly targets</h2>
             {!targets.length && <p>No targets set for {month}.</p>}
             {targets.map((t: Data) => (
               <p key={t.id}>
                 {owned(t.client)} · {t.data.type} · {t.count}/{t.data.quantity}{" "}
+                · {Math.max(0, t.data.quantity - t.count)} remaining{" "}
                 <progress max={t.data.quantity || 1} value={t.count} />
               </p>
             ))}
@@ -205,26 +315,19 @@ export function Home({
           <article>
             <h2>Today</h2>
             {work(
-              due.filter((e) => e.time.startsWith(date)),
+              due.filter((e) => e.time.startsWith(date) && !overdue(e, now)),
               "Nothing scheduled today.",
             )}
           </article>
+
           <article>
-            <h2>Overdue work</h2>
+            <h2>Next 7 days</h2>
             {work(
-              late.filter((e) => e.kind !== "Billing"),
-              "No overdue work.",
-            )}
-            <h2>Overdue payments</h2>
-            {work(
-              late.filter((e) => e.kind === "Billing"),
-              "No overdue payments.",
-            )}
-          </article>
-          <article>
-            <h2>Coming up</h2>
-            {work(
-              due.filter((e) => e.time.slice(0, 10) > date),
+              due.filter(
+                (e) =>
+                  e.time.slice(0, 10) > date &&
+                  e.time.slice(0, 10) <= advance(date, "Daily", 7),
+              ),
               "No upcoming dates.",
             )}
           </article>

@@ -178,7 +178,7 @@ test("client navigation, scoped search, dirty cancel and mobile layout", async (
     b,
   );
   await go("Client", a);
-  await p.locator("aside nav").getByText("Calendar").click();
+  await p.locator(".subnav").getByText("Calendar").click();
   await p.waitForURL("**/#" + a + "/Calendar");
   await p.locator("#search").fill("Beta memo");
   await p.getByText("No matching records").waitFor();
@@ -189,7 +189,7 @@ test("client navigation, scoped search, dirty cancel and mobile layout", async (
     .waitFor();
   await click("Clear search");
   await p.setViewportSize({ width: 375, height: 800 });
-  await p.getByLabel("Go to section").selectOption({ label: "Tasks & notes" });
+  await p.getByLabel("Go to section").selectOption({ label: "Tasks" });
   await p.waitForURL("**/#" + a + "/Task");
   await click("+ New task");
   await form.getByLabel("Name", { exact: true }).fill("Keep draft");

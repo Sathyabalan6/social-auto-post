@@ -32,13 +32,21 @@ const money = z.int().min(0).max(1000000000000),
   currency = z.string().regex(/^[A-Z]{3}$/),
   period = { start: z.iso.date(), end: z.iso.date() };
 const metric = z.int().nonnegative().nullable().optional();
+const assignment = {
+  started: z.iso.date().optional(),
+  approvalRequested: z.iso.date().optional(),
+  assignee: id.optional(),
+  priority: z.enum(["Low", "Normal", "High", "Urgent"]).optional(),
+};
 const schemas = {
+  Member: z.strictObject({ ...common, ...fields("role", "availability") }),
   Metric: z.strictObject({
     ...common,
     content: id,
     platform: name,
     day: z.iso.date(),
     provenance: name,
+    basis: z.enum(["Cumulative", "Interval", "Unknown"]).optional(),
     captured: z.iso.datetime().optional(),
     impressions: metric,
     replies: metric,
@@ -98,6 +106,7 @@ const schemas = {
     content: id.optional(),
   }),
   Reminder: z.strictObject({
+    snoozeUntil: optionalTime,
     completed: optionalTime,
     ...common,
     planned: z.iso.datetime({ local: true }),
@@ -106,6 +115,9 @@ const schemas = {
     type: name,
   }),
   Task: z.strictObject({
+    ...assignment,
+    dependsOn: id.optional(),
+    repeat: z.enum(["Daily", "Weekly", "Monthly"]).optional(),
     campaign: id.optional(),
     content: id.optional(),
     lead,
@@ -138,6 +150,18 @@ const schemas = {
     ...fields("description"),
   }),
   Content: z.strictObject({
+    ...assignment,
+    designer: id.optional(),
+    editor: id.optional(),
+    writer: id.optional(),
+    reviewer: id.optional(),
+    revisions: z
+      .array(z.strictObject({ day: z.iso.date(), note: text.trim().min(1) }))
+      .max(500)
+      .optional(),
+    completed: z
+      .union([z.literal(""), z.iso.date(), z.iso.datetime({ local: true })])
+      .optional(),
     campaign: id.optional(),
     cover: id.optional(),
     lead,
@@ -193,6 +217,7 @@ const schemas = {
       "Corrections",
       "Approved",
       "Complete",
+      "Cancelled",
     ]),
     position: z.int().min(0),
   }),
@@ -353,12 +378,40 @@ function save(db, input) {
   if (kind === "Workflow" && old && old.data.category !== data.category)
     fail("Category is permanent");
   if (
-    ["Workflow", "Client"].includes(kind) ||
+    ["Workflow", "Client", "Member"].includes(kind) ||
     (kind === "Task" && data.checklist && client === null)
       ? client
       : get(db, client)?.kind !== "Client"
   )
     fail("Choose a valid client");
+  if (kind === "Task" || kind === "Content") {
+    for (const field of [
+      "assignee",
+      "designer",
+      "editor",
+      "writer",
+      "reviewer",
+    ]) {
+      if (!data[field]) continue;
+      const person = get(db, data[field]);
+      if (
+        !client ||
+        person?.kind !== "Member" ||
+        (person.data.archived && old?.data[field] !== person.id)
+      )
+        fail("Choose an active team member for client work");
+    }
+    const seen = new Set([key]);
+    for (let next = data.dependsOn; next;) {
+      const task = get(db, next);
+      if (seen.has(next) || task?.kind !== "Task" || task.client !== client)
+        fail(
+          "Choose a task from the same client without circular dependencies",
+        );
+      seen.add(next);
+      next = task.data.dependsOn;
+    }
+  }
   if (kind === "Content" && get(db, data.workflow)?.kind !== "Workflow")
     fail("Choose a workflow");
   if (
@@ -403,7 +456,20 @@ function save(db, input) {
       .get(key, data.cover)
   )
     fail("Choose an active cover for this creative.");
+  const nowIST = require("./events").ist();
+  if (kind === "Content" && data.completed && !data.archived) {
+    if (get(db, data.workflow)?.data.category !== "Complete")
+      fail("Choose a complete workflow for finished work.");
+    if (data.completed.slice(0, 16) > nowIST)
+      fail("Completion cannot be in the future.");
+  }
   if (kind === "Publication") {
+    if (
+      !data.archived &&
+      data.outcome === "Published" &&
+      data.actual.slice(0, 16) > nowIST
+    )
+      fail("Publication cannot be in the future. Use a planned date instead.");
     if (
       !data.archived &&
       data.url &&

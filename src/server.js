@@ -3,16 +3,26 @@ const helmet = require("helmet");
 const path = require("node:path");
 function createApp(root, calendar) {
   const app = express();
-  app.use(helmet(), (req, res, next) => {
-    if (
-      !/^(localhost|127\.0\.0\.1)(:\d+)?$/.test(req.headers.host) ||
-      (req.headers.origin &&
-        req.headers.origin !== "http://" + req.headers.host)
-    )
-      return res.sendStatus(403);
-    res.set("Cache-Control", "no-store");
-    next();
-  });
+  app.use(
+    helmet({
+      contentSecurityPolicy: {
+        directives: {
+          imgSrc: ["'self'", "data:", "blob:"],
+          mediaSrc: ["'self'", "blob:"],
+        },
+      },
+    }),
+    (req, res, next) => {
+      if (
+        !/^(localhost|127\.0\.0\.1)(:\d+)?$/.test(req.headers.host) ||
+        (req.headers.origin &&
+          req.headers.origin !== "http://" + req.headers.host)
+      )
+        return res.sendStatus(403);
+      res.set("Cache-Control", "no-store");
+      next();
+    },
+  );
   app.get("/healthz", (_, res) => res.json({ ok: true }));
   require("./api")(app, root, calendar);
   app.get("/calendar-return", (_, res) =>

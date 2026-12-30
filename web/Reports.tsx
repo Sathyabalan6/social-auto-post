@@ -1,3 +1,5 @@
+import { advance } from "./schedule";
+import { DateField } from "./DateField";
 import { overdue } from "./taskDisplay";
 import { Backups } from "./Backups";
 import { coverFile } from "./media";
@@ -6,6 +8,7 @@ import { today } from "./Agenda";
 import Papa from "papaparse";
 type R = Record<string, any>;
 type Props = {
+  openRecord?: (id: string) => void;
   blocked?: boolean;
   api: (p: string, b?: R) => Promise<any>;
   rows: R[];
@@ -18,10 +21,33 @@ const amount = (a: R) =>
   Object.entries(a)
     .map(([k, v]) => k + " " + (v / 100).toFixed(2))
     .join(" · ") || "None";
-export function Reports({ api, rows, scope, files, events }: Props) {
+export function Reports({
+  api,
+  rows,
+  scope,
+  files,
+  events,
+  openRecord,
+}: Props) {
+  const [template, templateFor] = useState("Overview");
+  const monthly = template === "Client monthly";
+  const performance = template === "Performance";
+  const production = template === "Production";
+  function period(offset: number) {
+    const first = advance(today().slice(0, 7) + "-01", "Monthly", offset);
+    start(first);
+    end(
+      offset
+        ? advance(advance(first, "Monthly", 1), "Daily", -1)
+        : today().slice(0, 10),
+    );
+  }
   const defaults = [
     "Active clients",
     "Planned",
+    "Completed",
+    "Completed without publication now",
+    "Completion date missing now",
     "Delivered",
     "Platform publications",
     "Pending approval now",
@@ -29,8 +55,13 @@ export function Reports({ api, rows, scope, files, events }: Props) {
     "Active campaigns",
     "Campaign budgets",
   ];
-  const [order, reorder] = useState<string[]>(
-    () => JSON.parse(localStorage.widgets || "null") || defaults,
+  const [order, reorder] = useState<string[]>(() =>
+    Array.from(
+      new Set<string>([
+        ...(JSON.parse(localStorage.widgets || "null") || []),
+        ...defaults,
+      ]),
+    ),
   );
   const [hidden, hide] = useState<string[]>(() =>
     JSON.parse(localStorage.hiddenWidgets || "[]"),
@@ -81,6 +112,9 @@ export function Reports({ api, rows, scope, files, events }: Props) {
     ? {
         "Active clients": report.clients,
         Planned: report.planned,
+        Completed: report.completed,
+        "Completed without publication now": report.unpublished,
+        "Completion date missing now": report.undated,
         Delivered: delivered,
         "Platform publications": report.publications,
         "Pending approval now": report.pending,
@@ -92,6 +126,7 @@ export function Reports({ api, rows, scope, files, events }: Props) {
   useEffect(() => {
     filter("");
     include(false);
+    templateFor("Overview");
   }, [scope]);
 
   const trends = (quarter: boolean) =>
@@ -121,18 +156,44 @@ export function Reports({ api, rows, scope, files, events }: Props) {
   return (
     <>
       <section className="controls">
-        <label>
-          From
+        <select
+          aria-label="Report format"
+          value={template}
+          onChange={(e) => {
+            templateFor(e.target.value);
+            include(false);
+            if (e.target.value === "Client monthly") period(0);
+          }}
+        >
+          {["Overview", "Production", "Performance", "Client monthly"].map(
+            (v) => (
+              <option disabled={v === "Client monthly" && !scope} key={v}>
+                {v}
+              </option>
+            ),
+          )}
+        </select>
+        <button onClick={() => period(0)}>This month</button>
+        <button onClick={() => period(-1)}>Last month</button>
+        {monthly ? (
           <input
-            type="date"
-            value={from}
-            onChange={(e) => start(e.target.value)}
+            type="month"
+            aria-label="Report month"
+            value={from.slice(0, 7)}
+            onChange={(e) => {
+              if (e.target.value) {
+                const first = e.target.value + "-01";
+                start(first);
+                end(advance(advance(first, "Monthly", 1), "Daily", -1));
+              }
+            }}
           />
-        </label>
-        <label>
-          Through
-          <input type="date" value={to} onChange={(e) => end(e.target.value)} />
-        </label>
+        ) : (
+          <>
+            <DateField title="From" value={from} change={start} />
+            <DateField title="Through" value={to} change={end} />
+          </>
+        )}
         <select
           aria-label="Content type"
           value={type}
@@ -157,6 +218,7 @@ export function Reports({ api, rows, scope, files, events }: Props) {
         <label>
           <input
             type="checkbox"
+            disabled={monthly || production || performance}
             checked={billing}
             onChange={(e) => include(e.target.checked)}
           />
@@ -210,7 +272,10 @@ export function Reports({ api, rows, scope, files, events }: Props) {
       {report && (
         <div className="report">
           <small>SocialPulse / Marketing operations</small>
-          <h1>{scope ? name(scope) : "All clients"} · Progress report</h1>
+          <h1>
+            {scope ? name(scope) : "All clients"} ·{" "}
+            {template === "Overview" ? "Progress report" : template + " report"}
+          </h1>
           <p>
             {name(scope) || "All clients"} · {from} through {to} ·{" "}
             {type || "All creative types"}
@@ -219,6 +284,10 @@ export function Reports({ api, rows, scope, files, events }: Props) {
             {Object.entries({
               "Active clients": report.clients.length,
               Planned: report.planned.length,
+              Completed: report.completed?.length ?? "—",
+              "Completed without publication now":
+                report.unpublished?.length ?? "—",
+              "Completion date missing now": report.undated?.length ?? "—",
               Delivered: delivered.length,
               "Platform publications": report.publications.length,
               "Pending approval now": report.pending.length,
@@ -226,7 +295,27 @@ export function Reports({ api, rows, scope, files, events }: Props) {
               "Active campaigns": report.active.length,
               "Campaign budgets": amount(report.budgets),
             })
-              .filter(([k]) => !hidden.includes(k))
+              .filter(([k]) => {
+                if (monthly)
+                  return [
+                    "Completed",
+                    "Delivered",
+                    "Platform publications",
+                  ].includes(k);
+                if (k === "Campaign budgets" && !billing) return false;
+                if (production)
+                  return [
+                    "Planned",
+                    "Completed",
+                    "Completed without publication now",
+                    "Completion date missing now",
+                    "Pending approval now",
+                    "Overdue now",
+                  ].includes(k);
+                if (performance)
+                  return ["Delivered", "Platform publications"].includes(k);
+                return !hidden.includes(k);
+              })
               .sort(([a], [b]) => order.indexOf(a) - order.indexOf(b))
               .map(([k, v]) => (
                 <article key={k}>
@@ -241,134 +330,199 @@ export function Reports({ api, rows, scope, files, events }: Props) {
                     <details className="controls">
                       <summary>View records</summary>
                       {details[k].map((r) => (
-                        <p key={r.id}>
+                        <button
+                          key={r.id}
+                          onClick={() => openRecord?.(r.source || r.id)}
+                        >
                           {r.data?.name || r.title} ·{" "}
                           {name(r.client) || r.label || r.kind}
-                        </p>
+                        </button>
                       ))}
                     </details>
                   )}
                 </article>
               ))}
           </div>
-          <h2>Client deliveries</h2>
-          <p>
-            Each creative counts once on its first published date. Platform
-            posts count separately on their actual dates.
-          </p>
-          {report.clients.map((c: R) => {
-            const items = delivered.filter((r) => r.client === c.id);
-            return (
-              <p key={c.id}>
-                {c.data.name} · {items.length} delivered ·{" "}
-                {report.publications.filter((p: R) => p.client === c.id).length}{" "}
-                platform posts{" "}
-                <progress value={items.length} max={delivered.length || 1} />{" "}
-                {Array.from(new Set(items.map((i) => i.data.type)))
-                  .map(
-                    (k) =>
-                      k + " " + items.filter((i) => i.data.type === k).length,
+          {!performance && (
+            <>
+              <h2>Creative production</h2>
+              {(report.completed || []).map((r: R) => (
+                <p key={r.id}>
+                  {r.data.completed?.slice(0, 10)} · {name(r.client)} ·{" "}
+                  {r.data.name} · {r.data.type}
+                </p>
+              ))}
+              {!report.completed?.length && (
+                <p>No work dates recorded for this period.</p>
+              )}
+            </>
+          )}
+          {!production && (
+            <>
+              <h2>Client deliveries</h2>
+              <p>
+                Completed uses the recorded work date. Planned counts open
+                deadlines. Each delivered creative counts once on its first
+                published date. Platform posts count separately on their actual
+                dates.
+              </p>
+              {report.clients.map((c: R) => {
+                const items = delivered.filter((r) => r.client === c.id);
+                return (
+                  <p key={c.id}>
+                    {c.data.name} ·{" "}
+                    {!monthly &&
+                      !performance &&
+                      (report.open?.filter((r: R) => r.client === c.id)
+                        .length ?? "—") + " open now · "}
+                    {report.completed?.filter((r: R) => r.client === c.id)
+                      .length ?? "—"}{" "}
+                    completed · {items.length} delivered ·{" "}
+                    {
+                      report.publications.filter((p: R) => p.client === c.id)
+                        .length
+                    }{" "}
+                    platform posts{" "}
+                    <progress
+                      value={items.length}
+                      max={delivered.length || 1}
+                    />{" "}
+                    {Array.from(new Set(items.map((i) => i.data.type)))
+                      .map(
+                        (k) =>
+                          k +
+                          " " +
+                          items.filter((i) => i.data.type === k).length,
+                      )
+                      .join(" · ")}
+                  </p>
+                );
+              })}
+              <h2>Monthly targets · full months</h2>
+              {report.targets
+                .filter(
+                  (r: R) =>
+                    r.data.month >= from.slice(0, 7) &&
+                    r.data.month <= to.slice(0, 7),
+                )
+                .map((r: R) => (
+                  <p key={r.id}>
+                    {name(r.client)} · {r.data.month} · {r.data.type} {r.count}/
+                    {r.data.quantity} ·{" "}
+                    {r.percent == null ? "N/A" : r.percent + "%"}{" "}
+                    <progress value={r.count} max={r.data.quantity || 1} />
+                  </p>
+                ))}
+              <h2>Delivery trends</h2>
+              {months.length === 120 && (
+                <small>Showing the first 120 months</small>
+              )}
+              {trends(false)}
+              {trends(true)}
+              <h2>Performance snapshots</h2>
+              {report.metrics.length === 0 && <p>No measurements</p>}
+              {report.metrics.map(({ id, client, data: d }: R) => {
+                const previous = rows
+                  .filter(
+                    (r) =>
+                      r.kind === "Metric" &&
+                      r.client === client &&
+                      !r.data.archived &&
+                      r.data.content === d.content &&
+                      r.data.platform?.toLowerCase() ===
+                        d.platform?.toLowerCase() &&
+                      d.basis === "Cumulative" &&
+                      r.data.basis === "Cumulative" &&
+                      r.data.day < d.day,
                   )
-                  .join(" · ")}
-              </p>
-            );
-          })}
-          <h2>Monthly targets · full months</h2>
-          {report.targets
-            .filter(
-              (r: R) =>
-                r.data.month >= from.slice(0, 7) &&
-                r.data.month <= to.slice(0, 7),
-            )
-            .map((r: R) => (
-              <p key={r.id}>
-                {name(r.client)} · {r.data.month} · {r.data.type} {r.count}/
-                {r.data.quantity} ·{" "}
-                {r.percent == null ? "N/A" : r.percent + "%"}{" "}
-                <progress value={r.count} max={r.data.quantity || 1} />
-              </p>
-            ))}
-          <h2>Delivery trends</h2>
-          {months.length === 120 && <small>Showing the first 120 months</small>}
-          {trends(false)}
-          {trends(true)}
-          <h2>Performance snapshots</h2>
-          {report.metrics.length === 0 && <p>No measurements</p>}
-          {report.metrics.map(({ id, client, data: d }: R) => {
-            const previous = rows
-              .filter(
-                (r) =>
-                  r.kind === "Metric" &&
-                  r.client === client &&
-                  !r.data.archived &&
-                  r.data.content === d.content &&
-                  r.data.platform?.toLowerCase() ===
-                    d.platform?.toLowerCase() &&
-                  r.data.day < d.day,
-              )
-              .sort((a, b) => b.data.day.localeCompare(a.data.day))[0]?.data;
-            return (
-              <p key={id}>
-                {d.day} · {name(d.content)} · {d.platform} · {d.provenance}
-                <br />
-                {[
-                  "views",
-                  "reach",
-                  "likes",
-                  "shares",
-                  "impressions",
-                  "reposts",
-                  "replies",
-                ]
-                  .map(
-                    (k) =>
-                      k +
-                      " " +
-                      (d[k] ?? "N/A") +
-                      (previous?.[k] != null && d[k] != null
-                        ? " (" +
-                          (d[k] > previous[k] ? "+" : "") +
-                          (d[k] - previous[k]) +
-                          ")"
-                        : ""),
-                  )
-                  .join(" · ")}
-                {previous && <small> Changes from {previous.day}</small>}
-              </p>
-            );
-          })}
-          <h2>Contract renewals</h2>
-          {report.renewals.map((r: R) => (
-            <p key={r.id}>
-              {name(r.client)} · {r.data.renewal}
-            </p>
-          ))}
+                  .sort((a, b) =>
+                    b.data.day.localeCompare(a.data.day),
+                  )[0]?.data;
+                return (
+                  <p key={id}>
+                    {d.day} · {name(d.content)} · {d.platform} · {d.provenance}{" "}
+                    ·{" "}
+                    {d.basis === "Cumulative"
+                      ? "Cumulative total"
+                      : d.basis === "Interval"
+                        ? "Interval value"
+                        : "Basis unknown"}
+                    <br />
+                    {[
+                      "views",
+                      "reach",
+                      "likes",
+                      "shares",
+                      "impressions",
+                      "reposts",
+                      "replies",
+                    ]
+                      .map(
+                        (k) =>
+                          k +
+                          " " +
+                          (d[k] ?? "N/A") +
+                          (previous?.[k] != null && d[k] != null
+                            ? " (" +
+                              (d[k] > previous[k] ? "+" : "") +
+                              (d[k] - previous[k]) +
+                              ")"
+                            : ""),
+                      )
+                      .join(" · ")}
+                    {previous && (
+                      <small>
+                        {" "}
+                        Change in cumulative total since {previous.day}
+                      </small>
+                    )}
+                  </p>
+                );
+              })}
+            </>
+          )}
+          {template === "Overview" && (
+            <>
+              {" "}
+              <h2>Contract renewals</h2>
+              {report.renewals.map((r: R) => (
+                <p key={r.id}>
+                  {name(r.client)} · {r.data.renewal}
+                </p>
+              ))}
+            </>
+          )}
           {billing && (
             <>
               <h2>Received in period · {amount(report.received)}</h2>
               <h2>Current outstanding · {amount(report.outstanding)}</h2>
             </>
           )}
-          <h2>Recent deliveries</h2>
-          <div className="grid">
-            {[...delivered]
-              .sort((a, b) => b.delivered.localeCompare(a.delivered))
-              .slice(0, 6)
-              .map((r) => {
-                const f = coverFile(files, r);
-                return (
-                  <article key={r.id}>
-                    {f && (
-                      <img
-                        width="100%"
-                        src={"/api/files/" + f.id + "?preview=1"}
-                      />
-                    )}{" "}
-                    {r.data.name} · {r.delivered.slice(0, 10)}
-                  </article>
-                );
-              })}
-          </div>
+          {!production && (
+            <>
+              {" "}
+              <h2>Recent deliveries</h2>
+              <div className="grid">
+                {[...delivered]
+                  .sort((a, b) => b.delivered.localeCompare(a.delivered))
+                  .slice(0, 6)
+                  .map((r) => {
+                    const f = coverFile(files, r);
+                    return (
+                      <article key={r.id}>
+                        {f && (
+                          <img
+                            width="100%"
+                            src={"/api/files/" + f.id + "?preview=1"}
+                          />
+                        )}{" "}
+                        {r.data.name} · {r.delivered.slice(0, 10)}
+                      </article>
+                    );
+                  })}
+              </div>
+            </>
+          )}
         </div>
       )}
     </>
@@ -413,6 +567,7 @@ export function Importer({ api, rows, load, blocked }: Props) {
             platform,
             day: day instanceof Date ? day.toISOString().slice(0, 10) : day,
             provenance,
+            ...(entry.basis ? { basis: entry.basis } : {}),
           };
           for (const k of [
             "views",
@@ -494,7 +649,8 @@ export function Importer({ api, rows, load, blocked }: Props) {
         export. Columns
       </p>
       <code>
-        client,content,platform,day,provenance,views,reach,likes,shares,impressions,replies,reposts
+        client,content,platform,day,provenance,views,reach,likes,shares,impressions,replies,reposts,basis
+        (optional · Cumulative, Interval or Unknown)
       </code>
       <input
         type="file"

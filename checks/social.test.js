@@ -18,7 +18,7 @@ test("client social profiles preserve existing links and additional accounts", a
   page.setDefaultTimeout(8000);
   const click = (name) =>
     page.getByRole("button", { name, exact: true }).click();
-  await page.goto(base + "/#" + client.id + "/Client");
+  await page.goto(base + "/#" + client.id + "/ClientSettings");
   await click("Manage social profiles");
   assert.equal(
     await page.getByLabel("Instagram profile", { exact: true }).inputValue(),
@@ -146,7 +146,7 @@ test("1.40 MB logo with generic MIME survives save, download and independent rem
   page.setDefaultTimeout(18000);
   const click = (name) =>
     page.getByRole("button", { name, exact: true }).click();
-  await page.goto(base + "/#" + client.id + "/Client");
+  await page.goto(base + "/#" + client.id + "/ClientSettings");
   await click("Edit branding");
   const src = await page.evaluate(() => {
     const canvas = document.createElement("canvas");
@@ -200,7 +200,9 @@ test("1.40 MB logo with generic MIME survives save, download and independent rem
   );
   await click("Copy #4755DA");
   await page.getByText("Copied #4755DA").waitFor();
+  await click("Overview");
   await page.locator(".accountSummary").getByText("₹3,500").first().waitFor();
+  await page.getByLabel("More client pages").selectOption("ClientSettings");
   const [download] = await Promise.all([
     page.waitForEvent("download"),
     page.getByRole("link", { name: "Download standard logo" }).click(),

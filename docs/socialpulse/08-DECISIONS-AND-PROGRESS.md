@@ -144,3 +144,50 @@ Lint, production build and all 13 tests passed on Windows. Payment tests cover s
 
 ## Windows daily startup
 Use an on-demand desktop shortcut and a detached Node server. No login task or new data directory. The shortcut uses the existing project path and inherited workspace settings. Verified the Windows launcher command with the server already running and tested cold-start logic using a temporary HTTP fixture. Did not restart the live workspace or test a full reboot.
+
+### Add Creative editor
+Use an active Draft category when available and Pending approval for new creatives. Keep schedule and externally published links separate. Selected files accumulate until removed or submitted. Production build and targeted Chrome workspace test passed on synthetic data (1/1), including three manual links saved after correcting a duplicate. File selection was tested without uploading. No live data or external writes.
+
+### Completed creatives on the calendar
+Use workflow category Complete even for renamed stages. Show current status on the original planned date without inferring completion time or publication. A same-day publication takes precedence. Synthetic event tests cover master and scoped calendars, alert removal and reopening. Chrome verified same-day grouping. No live records changed.
+
+### Date picker
+Keep direct date entry and add an explicit calendar button. Timed entries keep existing IST time or start at 09:00 when blank. Apply commits the selection to the form. The month-only control remains native. Checked a 375 × 680 synthetic preview and ran the build and full suite (29 passed, Google mocked).
+
+### Logging work after completion
+The operator mostly records finished creatives. Direct Add Creative defaults to an active Complete stage when available, superseding the earlier Draft default. Leave approval unrecorded until chosen. Duplicate and festival planning shortcuts retain Draft. Work date uses the existing calendar slot and does not establish an actual publication or delivery. Existing rows require explicit action to change status. Use current workflow data to suppress stale plan alerts and cards. Chrome simulated an older events response, saved past work and marked an open creative complete through reload. Targeted tests passed 4/4. No operator records inspected or edited.
+
+### Workflow and overdue audit follow-up
+- Add Creative and campaign creation prefer an active Complete category. Duplication and festival shortcuts prepare drafts. Calendar entry uses a date-only completion for today or earlier and a draft deadline for a future day. The workflow selector remains authoritative. A custom stage in the Cancelled category closes work without a delivery.
+- Creative records now allow a separate optional completed value (India wall time or calendar date). The existing versioned JSON envelope and optimistic writes remain unchanged. No database upgrade or automatic rewrite is needed. Old completed creatives retain their calendar location but missing work dates are listed separately in Reports. To include an older item in production totals, edit it and set the actual work date. Mark complete records the current India time. Reopening clears that value and preserves the deadline. Prior values remain in changes.
+- Production counts completed work by its recorded date. Planned counts open creative deadlines. Delivery still uses the first recorded publication. Approval remains independent. Open approval queues exclude closed work without modifying the underlying approval. Closed and published creatives stay out of work due, next work and overdue. Festivals and reminders remain visible, with no overdue classification.
+- Existing attachments use the same file queue as new creatives. The versioned update endpoint handles edits because the import endpoint only accepts new rows. Failed files remain in memory for retry until reload. Duplicate checks are advisory, based on client, title and file metadata.
+- Restart the local app to load the updated server and refresh the browser. No changes to live client records or external calendar events were performed. Tests use temporary storage and simulated calendar delivery.
+
+### Creatives library and simpler navigation
+The sidebar and client workspace now group creative records and local files under Creatives. Gallery and List show the same saved creative IDs. Files keeps the existing original and revision viewer, note attachments, downloads, storage totals and restore controls. The existing Content and Media URL fragments still open the associated views. The legacy Publication route remains readable for bookmarks. Publication links, outcome entry, editing and archive controls live inside the creative. No data migration, file moves or changes to storage paths are needed.
+
+New direct creative entries use the active Complete workflow and today's India date when available. Use Status to select a different workflow and change the date for historical work. Existing entries retain their original values, including missing dates, on open. More details contains the optional approval, campaign, cover, contributors, hashtags, planned platforms, description and feedback. The reminder control appears for planned work. Presets include a custom value to retain existing minute offsets.
+
+Use Client settings for contact information, branding and social profiles. Timeline is under More, with technical events under Advanced. Tasks contains a Reminders view. Reports and Payments retain their existing data and URLs. The calendar combines workflow and quick status filters in one menu.
+
+Verification uses only temporary fixtures. A caption-only edit through List was checked against the complete saved object including campaign, lead, cover, workflow, planned and completed dates. The publication record was compared separately. The original file was retrieved through the same ID after the edit and compared byte for byte. No checks used live client records.
+
+### Daily workflow review
+1. Keep completion, publication and approval independent. Show one current alert per event. Snoozing preserves the original schedule. Require a client choice when several are eligible outside a client view.
+2. Repeated creative entry retains client and work day but clears title, files and publications. Duplicate warnings are advisory. Large files above 32 MiB use metadata matching.
+3. Consolidate client navigation and group secondary actions while preserving archive access.
+4. Limit upcoming work to seven days and surface unknown historical work dates for manual review. Never infer missing dates from creation timestamps.
+5. Batch moves validate versions and open status within a transaction. Preserve local time.
+6. Keep billing optional in reports and exclude it from client summaries. Only compare known cumulative measurements for cumulative deltas.
+7. Cache calendar snapshots in the encrypted vault after online load. Pending changes overlay cached events. Media stays local outside this cache and the missing media shortcut is hidden offline.
+
+Evidence in the implementation checklist covers 39 passing synthetic tests and a mobile layout sweep. No operator database migration, live media cleanup or external Google writes performed.
+
+### Local team management
+The operator requested a directory for managing work. Members are local records with role and availability text. They have no credentials or shared access. Existing contributor text stays intact. Optional assignment IDs use the current record store without a live migration. Personal checklists remain outside team workload.
+
+Team shows current role assignments, pending approvals, deadlines, and completed work. Totals count each item once per view across all assigned roles. On-time comparisons require a planned date and completion date. Turnaround requires an explicit start date. Approval age starts at the operator-entered request date. Saved versions are read-only. Archive preserves history.
+
+Repeat creates an editable next task on demand. No background job runs. Bulk completion uses today in India and never creates publication records. The work batch transaction rejects closed, repeated and stale selections. Availability is descriptive and does not block assignment. No external notifications or employee accounts were added.
+Verification after moving optional assignment fields below the main inputs passed npm run build, npm run lint and node --test --test-concurrency=3 checks/*.test.js (41/41 synthetic tests). No original database or media was migrated.

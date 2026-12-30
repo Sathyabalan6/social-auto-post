@@ -1,6 +1,7 @@
+import { DateField } from "./DateField";
 import { advance, noteItems } from "./schedule";
 import { indiaDate, size, coverFile, families, sendFile } from "./media";
-import { compareTasks, taskTime } from "./taskDisplay";
+import { creativeState, compareTasks, taskTime } from "./taskDisplay";
 import {
   emptyChecklist,
   ChecklistEditor,
@@ -20,7 +21,15 @@ if ("serviceWorker" in navigator) navigator.serviceWorker.register("/sw.js");
 import { Reports, Importer } from "./Reports";
 import { Payments, PaymentForm, money } from "./Payments";
 import { Home } from "./Home";
-import { Detail, Links, entry, type Entry } from "./Creative";
+import {
+  LocalPreview,
+  CreativeExtras,
+  LeadPicker,
+  Detail,
+  Links,
+  entry,
+  type Entry,
+} from "./Creative";
 import { Agenda, today } from "./Agenda";
 import {
   Directory,
@@ -39,9 +48,13 @@ export type Row = {
   version: number;
   data: Data;
   created?: string;
+  updated?: string;
 };
+import { Team, Assignment } from "./Team";
 const tabs = [
+  "Member",
   "Dashboard",
+  "ClientSettings",
   "Client",
   "Analytics",
   "Timeline",
@@ -63,9 +76,10 @@ const tabs = [
   "Workflow",
 ];
 const forms: Record<string, string> = {
+  Member: "name role availability",
   Note: "name type day body pinned content",
   Metric:
-    "name content platform day provenance views reach likes shares impressions replies reposts",
+    "name content platform day provenance basis views reach likes shares impressions replies reposts",
   Contract: "name services start end renewal description lead",
   Target: "name type month quantity lead",
   Campaign:
@@ -75,18 +89,25 @@ const forms: Record<string, string> = {
   Reminder: "name type planned lead",
   Task: "name checklist description planned completed lead type",
   Festival: "name day description lead",
-  Content:
-    "name type description caption hashtags contributors platforms planned workflow approval feedback lead",
+  Content: "name type workflow planned caption",
   Publication: "name content platform outcome actual url",
   Client:
     "name industry contact phone email website description services handles logo landscapeLogo color colors fonts guidelines",
   Workflow: "name category position",
 };
 const options: Record<string, string[]> = {
+  basis: ["Cumulative", "Interval", "Unknown"],
   status: ["Planned", "Active", "Paused", "Complete"],
   outcome: ["Published", "Failed", "Removed"],
   approval: ["Pending", "Approved", "Corrections", "Not required"],
-  category: ["Draft", "Review", "Corrections", "Approved", "Complete"],
+  category: [
+    "Draft",
+    "Review",
+    "Corrections",
+    "Approved",
+    "Complete",
+    "Cancelled",
+  ],
 };
 const labels: Record<string, string> = {
   handles: "Social handles and URLs",
@@ -185,7 +206,7 @@ function App() {
   function navigate(key: string) {
     go(
       sections[key][0],
-      ["Dashboard", "Clients", "Settings"].includes(key) ? "" : scope,
+      ["Dashboard", "Clients", "Settings", "Team"].includes(key) ? "" : scope,
     );
   }
   const focused = rows.find((r) => r.id === detail);
@@ -200,7 +221,7 @@ function App() {
   const palette = useRef<HTMLDialogElement>(null);
   const [action, command] = state("");
   const dialog = useRef<HTMLDialogElement>(null);
-  const [alerts, notify] = state<Data[]>([]);
+  const [rawAlerts, notify] = state<Data[]>([]);
   useEffect(() => {
     if (!ready) return;
     const timer = setInterval(
@@ -210,7 +231,42 @@ function App() {
     return () => clearInterval(timer);
   }, [ready]);
   const [summary, stats] = state<Data>({});
-  const [events, setEvents] = state<Data[]>([]);
+  const [rawEvents, setEvents] = state<Data[]>([]);
+  // Refresh the plan state from the current rows even with older or queued event data.
+  const {
+    complete: completedCreatives,
+    cancelled,
+    published,
+  } = React.useMemo(() => creativeState(rows), [rows]);
+  const events = React.useMemo(
+    () =>
+      vault.queuedEvents(rawEvents, rows, pending).map((e) =>
+        (completedCreatives.has(e.source) ||
+          cancelled.has(e.source) ||
+          published.has(e.source)) &&
+        e.id === e.source + ":plan"
+          ? {
+              ...e,
+              label: cancelled.has(e.source)
+                ? "Cancelled"
+                : completedCreatives.has(e.source)
+                  ? "Completed"
+                  : e.label,
+              done: true,
+              editable: false,
+              notify: false,
+            }
+          : e,
+      ),
+    [rawEvents, rows, pending, completedCreatives, cancelled, published],
+  );
+  const alerts = rawAlerts.filter(
+    (a) =>
+      a.state !== "Pending" &&
+      !completedCreatives.has(a.source) &&
+      !published.has(a.source) &&
+      !cancelled.has(a.source),
+  );
   const [removed, trash] = state<Data[]>([]);
   const [storage, usage] = state<Data>({});
   const [allFiles, setFiles] = state<Data[]>([]),
@@ -222,6 +278,10 @@ function App() {
     [mime, filterMime] = state("");
   const files = allFiles.filter((f) => !f.paymentProof),
     proofs = allFiles.filter((f) => f.paymentProof);
+  const knownFiles = React.useMemo(
+    () => allFiles.filter((f) => !f.paymentProof && f.client === edit?.client),
+    [allFiles, edit?.client],
+  );
   const clients = rows.filter((r) => r.kind === "Client"),
     current = clients.find((r) => r.id === scope);
   useEffect(() => {
@@ -243,7 +303,18 @@ function App() {
     }
     err(e.message);
   }
-  async function load() {
+  function load() {
+    return vault.exclusive(refresh);
+  }
+  function restoreCached(local: Data) {
+    set(local.rows);
+    queued(local.pending);
+    setEvents(local.events || []);
+    stats(local.summary || {});
+    notify(local.alerts || []);
+    setReady(true);
+  }
+  async function refresh() {
     try {
       const access = await api("access");
       sessionStorage.access = JSON.stringify(access);
@@ -261,9 +332,7 @@ function App() {
             (r: Row) => r.id === op.id,
           );
           compare({ op, server });
-          queued(local.pending);
-          set(local.rows);
-          setReady(true);
+          restoreCached(local);
           err((e as Error).message);
           return;
         }
@@ -272,15 +341,26 @@ function App() {
       }
       queued([]);
       compare(null);
-      const fresh = await api("records");
-      await vault.write({ rows: fresh, pending: [] });
+      const [fresh, alerts, summary, events, removed, usageInfo, files] =
+        await Promise.all(
+          [
+            "records",
+            "alerts",
+            "report",
+            "events",
+            "removed",
+            "usage",
+            "files",
+          ].map((p) => api(p)),
+        );
+      await vault.write({ rows: fresh, pending: [], events, summary, alerts });
       set(fresh);
-      notify(await api("alerts"));
-      stats(await api("report"));
-      setEvents(await api("events"));
-      trash(await api("removed"));
-      usage(await api("usage"));
-      setFiles(await api("files"));
+      notify(alerts);
+      stats(summary);
+      setEvents(events);
+      trash(removed);
+      usage(usageInfo);
+      setFiles(files);
       setReady(true);
       err("");
     } catch (e) {
@@ -289,9 +369,7 @@ function App() {
         try {
           const local = await vault.read();
           if (local.rows.length) {
-            set(local.rows);
-            queued(local.pending);
-            setReady(true);
+            restoreCached(local);
             err("");
             return;
           }
@@ -338,18 +416,21 @@ function App() {
   useEffect(() => {
     if (edit) dialog.current?.showModal();
   }, [edit]);
-  function go(p: string, c = scope) {
+  const [subset, filterSubset] = state("");
+  function go(p: string, c = scope, group = "") {
+    filterSubset(group);
     window.scrollTo(0, 0);
     tab(p);
     select(c);
     archive(false);
     search("");
     err("");
-    location.hash = [c, p].join("/");
+    location.hash = [c, p, ...(group ? [group] : [])].join("/");
   }
   useEffect(() => {
     function route() {
-      const [c, p] = location.hash.slice(1).split("/");
+      const [c, p, group] = location.hash.slice(1).split("/");
+      filterSubset(group || "");
       archive(false);
       search("");
       window.scrollTo(0, 0);
@@ -368,10 +449,64 @@ function App() {
     return () => window.removeEventListener("hashchange", route);
   }, []);
   const [extraClients, chooseClients] = state<string[]>([]);
+  const [layout, setLayout] = state<"Gallery" | "List">("Gallery");
   const [taskFilter, filterTasks] = state("All");
   const billingPage = page === "Billing" || page === "Payment";
-  function add(kind = page, data: Data = {}) {
+  const draftStage = rows.find(
+    (w) =>
+      w.kind === "Workflow" && !w.data.archived && w.data.category === "Draft",
+  )?.id;
+  const completeStage = rows.find(
+    (w) =>
+      w.kind === "Workflow" &&
+      !w.data.archived &&
+      w.data.category === "Complete",
+  )?.id;
+  function completeAction(row: Row) {
+    if (
+      !completeStage ||
+      row.data.archived ||
+      completedCreatives.has(row.id) ||
+      cancelled.has(row.id)
+    )
+      return null;
+    return (
+      <button
+        type="button"
+        disabled={busy}
+        onClick={async () => {
+          err("");
+          saving(true);
+          try {
+            await save({
+              ...row,
+              data: {
+                ...row.data,
+                workflow: completeStage,
+                completed: today(),
+              },
+            });
+          } finally {
+            saving(false);
+          }
+        }}
+      >
+        Mark complete
+      </button>
+    );
+  }
+  function add(kind = page, data: Data = {}, owner?: string) {
     err("");
+    if (kind === "Content")
+      data = {
+        workflow: completeStage ?? draftStage,
+        approval: completeStage ? undefined : "Pending",
+        completed:
+          completeStage && (!data.workflow || data.workflow === completeStage)
+            ? today().slice(0, 10)
+            : undefined,
+        ...data,
+      };
     if (kind === "Note")
       data = { day: today().slice(0, 10), type: "General", ...data };
     if (kind === "Workflow")
@@ -396,23 +531,31 @@ function App() {
       data = { ...data, checklist: emptyChecklist() };
     if (
       (!clients.some((c) => !c.data.archived) || current?.data.archived) &&
-      !["Client", "Workflow"].includes(kind) &&
+      !["Client", "Member", "Workflow"].includes(kind) &&
       !data.checklist
     )
       return err(
         "Choose an active client or restore an archived client first.",
       );
-    if (!clients.length && !["Client", "Workflow", "Task"].includes(kind))
+    if (
+      !clients.length &&
+      !["Client", "Member", "Workflow", "Task"].includes(kind)
+    )
       return err("Create a client first");
     open({
       id: crypto.randomUUID(),
       kind,
       version: 0,
       client:
-        ["Workflow", "Client"].includes(kind) ||
+        owner ||
+        (["Workflow", "Member", "Client"].includes(kind) ||
         (kind === "Task" && data.checklist)
           ? null
-          : scope || clients.find((r) => !r.data.archived)?.id || null,
+          : scope ||
+            (clients.filter((c) => !c.data.archived).length === 1
+              ? clients.find((c) => !c.data.archived)?.id
+              : null) ||
+            null),
       data: {
         color: undefined,
         ...(kind === "Campaign" ? { currency: "INR", status: "Planned" } : {}),
@@ -429,15 +572,17 @@ function App() {
         await api("records", op);
       } catch (e) {
         if (!(e instanceof TypeError)) throw e;
-        const local = await vault.read();
-        local.pending.push(op);
-        local.rows = [
-          ...local.rows.filter((v: Row) => v.id !== r.id),
-          { ...r, version: r.version + 1 },
-        ];
-        await vault.write(local);
-        queued(local.pending);
-        set(local.rows);
+        await vault.exclusive(async () => {
+          const local = await vault.read();
+          local.pending.push(op);
+          local.rows = [
+            ...local.rows.filter((v: Row) => v.id !== r.id),
+            { ...r, version: r.version + 1 },
+          ];
+          await vault.write(local);
+          queued(local.pending);
+          set(local.rows);
+        });
         connected(false);
         if (r.kind === "Task" && !r.client && scope && !r.version)
           go("Task", "");
@@ -554,7 +699,9 @@ function App() {
     setLinks([entry()]);
     open(r);
   }
-  async function submit(r: Row) {
+  async function submit(r: Row, again = false) {
+    if (r.kind === "Content" && !linkOnly && !finished && r.data.completed)
+      r = { ...r, data: { ...r.data, completed: undefined } };
     if (busy) return;
     if (r.kind === "Festival" && !r.version && extraClients.length) {
       if (!online || pending.length || conflict)
@@ -661,7 +808,7 @@ function App() {
         saving(false);
       }
     }
-    if (!linkOnly && !links.length && !media.length) return save(r);
+    if (!again && !linkOnly && !links.length && !media.length) return save(r);
     if (!online || pending.length || conflict)
       return err(
         "Reconnect and resolve pending changes before adding files or links.",
@@ -678,7 +825,12 @@ function App() {
         .map((p) => p.data.url),
     );
     for (const l of links) {
-      if (known.has(l.url.trim())) return err("This link is already listed.");
+      if (known.has(l.url.trim()))
+        return err(
+          "Post URL " +
+            (links.indexOf(l) + 1) +
+            " is already listed. Enter a different link or remove the row.",
+        );
       known.add(l.url.trim());
     }
     saving(true);
@@ -709,35 +861,47 @@ function App() {
               ),
           },
         });
-      const result = await api("import", {
-        items: items.map((item) => ({ ...item, op: crypto.randomUUID() })),
-        commit: true,
-      });
-      if (!result.applied)
-        return err(result.errors.map((e: Data) => e.message).join(" · "));
-      const failed: string[] = [];
-      for (const file of media) {
-        try {
-          const response = await fetch(
-            "/api/files/" +
-              r.id +
-              "?" +
-              new URLSearchParams({ name: file.name }),
-            { method: "POST", body: file },
-          );
-          if (!response.ok) failed.push(file.name);
-        } catch {
-          failed.push(file.name);
-        }
+      if (media.length && progress)
+        return err("Wait for the current upload to finish.");
+      if (r.version && !linkOnly) {
+        await api("records", { ...r, op: crypto.randomUUID() });
+      } else {
+        const result = await api("import", {
+          items: items.map((item) => ({ ...item, op: crypto.randomUUID() })),
+          commit: true,
+        });
+        if (!result.applied)
+          return err(result.errors.map((e: Data) => e.message).join(" · "));
       }
       open(null);
-      await load();
-      if (failed.length)
-        err(
-          "Creative saved. Retry these attachments from Content: " +
-            failed.join(", "),
+      if (media.length) {
+        if (!(await upload(r.id, media)))
+          return err(
+            "Creative saved. Check the failed attachments below and retry.",
+          );
+      } else await load();
+      if (again) {
+        setLinks([]);
+        attach([]);
+        dirty.current = false;
+        open({
+          id: crypto.randomUUID(),
+          version: 0,
+          kind: "Content",
+          client: r.client,
+          data: {
+            workflow: r.data.workflow,
+            ...(finished
+              ? { completed: r.data.completed?.slice(0, 10) }
+              : { planned: r.data.planned }),
+          },
+        });
+        requestAnimationFrame(() =>
+          dialog.current
+            ?.querySelector<HTMLInputElement>('[data-field="name"] input')
+            ?.focus(),
         );
-      else inspect(r.id);
+      } else inspect(r.id);
     } catch (e) {
       report(e as Error);
     } finally {
@@ -748,6 +912,16 @@ function App() {
     .filter(
       (r) =>
         r.kind === page &&
+        (page !== "Content" ||
+          (subset === "completed"
+            ? completedCreatives.has(r.id)
+            : subset === "published"
+              ? published.has(r.id)
+              : true)) &&
+        (page !== "Publication" ||
+          subset !== "published" ||
+          (r.data.outcome === "Published" &&
+            rows.some((c) => c.id === r.data.content && !c.data.archived))) &&
         (page !== "Task" ||
           taskFilter === "All" ||
           (taskFilter === "Completed"
@@ -760,9 +934,19 @@ function App() {
           r.client === scope ||
           r.id === scope) &&
         !!r.data.archived === arch &&
-        JSON.stringify({ ...r.data, logo: undefined, landscapeLogo: undefined })
+        (JSON.stringify({
+          ...r.data,
+          logo: undefined,
+          landscapeLogo: undefined,
+        })
           .toLowerCase()
-          .includes(q.toLowerCase()),
+          .includes(q.toLowerCase()) ||
+          (page === "Content" &&
+            files.some(
+              (f) =>
+                f.record === r.id &&
+                f.name.toLowerCase().includes(q.toLowerCase()),
+            ))),
     )
     .sort((a, b) =>
       page === "Note"
@@ -770,7 +954,13 @@ function App() {
           b.data.day.localeCompare(a.data.day)
         : page === "Task"
           ? compareTasks(a, b)
-          : a.data.position - b.data.position,
+          : page === "Content"
+            ? String(
+                b.data.completed || b.data.planned || b.created,
+              ).localeCompare(
+                String(a.data.completed || a.data.planned || a.created),
+              )
+            : a.data.position - b.data.position,
     );
   const choices: Record<string, string> = {
     bill: "Billing",
@@ -786,7 +976,8 @@ function App() {
       f.mime.startsWith(mime),
   );
   async function upload(record: string, queue: File[], parent = "") {
-    if (!queue.length || progress) return;
+    if (!queue.length || progress) return false;
+    let ok = true;
     for (const [index, file] of queue.entries()) {
       const note = (v: string) =>
         percent(
@@ -796,6 +987,7 @@ function App() {
       try {
         await sendFile(record, file, parent, note);
       } catch (e) {
+        ok = false;
         retryFiles((old) => [
           ...old,
           { record, file, parent, message: (e as Error).message },
@@ -804,6 +996,7 @@ function App() {
     }
     percent("");
     await load();
+    return ok;
   }
   function picker(record: string, parent = "") {
     return (
@@ -900,15 +1093,92 @@ function App() {
     );
   const section =
     Object.keys(sections).find((k) => sections[k].includes(page)) || "Clients";
-  const related = current ? clientPages : sections[section];
+  const creativePage = ["Content", "Media", "Publication"].includes(page);
+  const taskPage = ["Task", "Reminder"].includes(page);
+  const related = current
+    ? clientPages
+    : creativePage || billingPage || taskPage
+      ? []
+      : sections[section].filter(
+          (p) => !["ClientSettings", "Reminder"].includes(p),
+        );
+  const activePage = creativePage ? "Content" : taskPage ? "Task" : page;
   const more = current
-    ? ["Contract", "Target", "Publication", "Metric", "Festival"]
+    ? [
+        "Note",
+        "Campaign",
+        "Timeline",
+        "Contract",
+        "Target",
+        "Analytics",
+        "Metric",
+        "Festival",
+        "ClientSettings",
+      ]
     : [];
   const d = edit?.data || {};
+  const finished =
+    edit?.kind === "Content" &&
+    rows.some(
+      (w) =>
+        w.kind === "Workflow" &&
+        w.id === d.workflow &&
+        w.data.category === "Complete",
+    );
+  const sameWork =
+    edit?.kind === "Content" && d.name?.trim()
+      ? rows.find(
+          (r) =>
+            r.kind === "Content" &&
+            r.id !== edit.id &&
+            !r.data.archived &&
+            r.client === edit.client &&
+            r.data.name.trim().toLowerCase().replace(/\s+/g, " ") ===
+              d.name.trim().toLowerCase().replace(/\s+/g, " "),
+        )
+      : undefined;
+  function queueCreativeFiles(files: File[]) {
+    dirty.current = true;
+    const invalid = files.find(
+      (f) =>
+        !f.size ||
+        f.size > 512 * 1024 * 1024 ||
+        !/\.(png|jpe?g|webp|mp4|mov|webm)$/i.test(f.name),
+    );
+    if (invalid)
+      return err(
+        invalid.name +
+          " was not added. Choose a supported, non-empty file up to 512 MiB.",
+      );
+    err("");
+    const next = [...media];
+    for (const f of files)
+      if (
+        !next.some(
+          (m) =>
+            m.name === f.name &&
+            m.size === f.size &&
+            m.lastModified === f.lastModified,
+        )
+      )
+        next.push(f);
+    attach(next);
+  }
   function change(k: string, v: any) {
     if (edit) {
       dirty.current = true;
-      open({ ...edit, data: { ...d, [k]: v } });
+
+      open({
+        ...edit,
+        data: {
+          ...d,
+          ...(edit.kind === "Reminder" &&
+          ["planned", "lead", "completed"].includes(k)
+            ? { snoozeUntil: undefined }
+            : {}),
+          [k]: v,
+        },
+      });
     }
   }
   return (
@@ -926,18 +1196,23 @@ function App() {
           ))}
         </select>
         <nav>
-          {Object.entries(sections).map(([key, group], i) => (
-            <button
-              key={key}
-              aria-current={section === key}
-              onClick={() => navigate(key)}
-            >
-              <span className="symbol" aria-hidden="true">
-                {["⌂", "◉", "▦", "▤", "▧", "✓", "◫", "⚙"][i]}
-              </span>
-              {key}
-            </button>
-          ))}
+          {Object.entries(sections).map(([key, group], i) =>
+            current &&
+            !["Dashboard", "Clients", "Settings", "Team"].includes(
+              key,
+            ) ? null : (
+              <button
+                key={key}
+                aria-current={section === key}
+                onClick={() => navigate(key)}
+              >
+                <span className="symbol" aria-hidden="true">
+                  {["⌂", "◉", "▦", "▤", "✓", "♙", "₹", "◫", "⚙"][i]}
+                </span>
+                {key}
+              </button>
+            ),
+          )}
         </nav>
         <footer>
           <button
@@ -992,8 +1267,12 @@ function App() {
             </button>
           ))}
         {Object.keys(forms)
-          .filter((p) =>
-            ("new " + p).toLowerCase().includes(action.toLowerCase()),
+          .filter(
+            (p) =>
+              p !== "Publication" &&
+              ("new " + (p === "Content" ? "creative" : p))
+                .toLowerCase()
+                .includes(action.toLowerCase()),
           )
           .map((p) => (
             <button
@@ -1007,7 +1286,7 @@ function App() {
                 ? "Record payment"
                 : p === "Billing"
                   ? "Schedule next payment"
-                  : "New " + p}
+                  : "New " + (p === "Content" ? "creative" : p)}
             </button>
           ))}
       </dialog>
@@ -1018,7 +1297,13 @@ function App() {
             value={scope}
             onChange={(e) =>
               go(
-                ["Dashboard", "Workflow", "Import"].includes(page)
+                [
+                  "Dashboard",
+                  "Member",
+                  "ClientSettings",
+                  "Workflow",
+                  "Import",
+                ].includes(page)
                   ? "Client"
                   : page,
                 e.target.value,
@@ -1047,21 +1332,40 @@ function App() {
             onChange={(e) => add(e.target.value)}
           >
             <option value="">Quick add</option>
-            {Object.keys(forms).map((k) => (
-              <option key={k} value={k}>
-                {k === "Payment"
-                  ? "Record payment"
-                  : k === "Billing"
-                    ? "Schedule next payment"
-                    : k}
-              </option>
-            ))}
+            {Object.keys(forms)
+              .filter(
+                (k) =>
+                  ![
+                    "Publication",
+                    page,
+                    ...(creativePage ||
+                    page === "Dashboard" ||
+                    page === "Client"
+                      ? ["Content"]
+                      : []),
+                    ...(billingPage ? ["Payment", "Billing"] : []),
+                  ].includes(k),
+              )
+              .map((k) => (
+                <option key={k} value={k}>
+                  {k === "Payment"
+                    ? "Record payment"
+                    : k === "Billing"
+                      ? "Schedule next payment"
+                      : k === "Content"
+                        ? "Creative"
+                        : k}
+                </option>
+              ))}
           </select>
         </header>
         {(!online || pending.length > 0) && (
           <article>
-            {online ? "Connected" : "Offline · records only"} · {pending.length}{" "}
-            pending <button onClick={load}>Retry sync</button>
+            {online
+              ? "Connected"
+              : "Offline · cached calendar and records. Reconnect for files, reports and live totals"}{" "}
+            · {pending.length} pending{" "}
+            <button onClick={load}>Retry sync</button>
           </article>
         )}
         {conflict && (
@@ -1208,7 +1512,17 @@ function App() {
           </article>
         )}
         {!edit && notice}
-        <button className="bell" onClick={() => go("Reminder")}>
+        <button
+          className="bell"
+          onClick={() => {
+            go("Reminder");
+            requestAnimationFrame(() => {
+              const box =
+                document.querySelector<HTMLDetailsElement>(".notificationList");
+              if (box) box.open = true;
+            });
+          }}
+        >
           {
             alerts.filter(
               (a) => a.state === "Unread" && (!scope || a.client === scope),
@@ -1234,10 +1548,15 @@ function App() {
         {related.length > 1 && (
           <div className="subnav">
             {related.map((p) => (
-              <button key={p} aria-current={page === p} onClick={() => go(p)}>
+              <button
+                key={p}
+                aria-current={activePage === p}
+                onClick={() => go(p)}
+              >
                 {p === "Client" && !current ? "Directory" : title(p)}
               </button>
             ))}
+
             {current && (
               <select
                 aria-label="More client pages"
@@ -1282,35 +1601,44 @@ function App() {
             ))}
           </details>
         )}
-        {page === "Reminder" && online && <Google api={api} />}
-        {page === "Reminder" &&
-          alerts
-            .filter((a) => !scope || a.client === scope)
-            .map((a) => (
-              <article key={a.id}>
-                <button
-                  onClick={() => view(rows.find((r) => r.id === a.source)!)}
-                >
-                  {a.summary}
-                </button>{" "}
-                {a.state} ·{" "}
-                {new Date(a.due).toLocaleString("en-IN", {
-                  timeZone: "Asia/Kolkata",
-                })}{" "}
-                {["Read", "Dismissed"].map((state) => (
+        {page === "Import" && online && <Google api={api} />}
+        <details className="notificationList" hidden={page !== "Reminder"}>
+          <summary>
+            Notifications ·{" "}
+            {alerts.filter((a) => !scope || a.client === scope).length}
+          </summary>
+          {page === "Reminder" &&
+            alerts
+              .filter((a) => !scope || a.client === scope)
+              .map((a) => (
+                <article key={a.id}>
                   <button
-                    key={state}
-                    onClick={() =>
-                      api("alerts", { id: a.id, state })
-                        .then(load)
-                        .catch(report)
-                    }
+                    onClick={() => view(rows.find((r) => r.id === a.source)!)}
                   >
-                    {state === "Read" ? "Mark read" : "Dismiss"}
-                  </button>
-                ))}
-              </article>
-            ))}
+                    {a.summary}
+                  </button>{" "}
+                  {a.state} ·{" "}
+                  {new Date(a.due).toLocaleString("en-IN", {
+                    timeZone: "Asia/Kolkata",
+                  })}{" "}
+                  {(a.state === "Read"
+                    ? ["Dismissed"]
+                    : ["Read", "Dismissed"]
+                  ).map((state) => (
+                    <button
+                      key={state}
+                      onClick={() =>
+                        api("alerts", { id: a.id, state })
+                          .then(load)
+                          .catch(report)
+                      }
+                    >
+                      {state === "Read" ? "Mark read" : "Dismiss"}
+                    </button>
+                  ))}
+                </article>
+              ))}
+        </details>{" "}
         <span role="status">{progress}</span>
         {failedUploads.map((x, i) => (
           <p key={i} role="alert">
@@ -1360,28 +1688,124 @@ function App() {
             <p>Enter regional and movable dates from your approved calendar.</p>
           </details>
         )}
-        {!billingPage && !(page === "Client" && current) && (
+        {!billingPage &&
+          !["ClientSettings"].includes(page) &&
+          !(page === "Client" && current) && (
+            <section>
+              <h1>
+                {page === "Client"
+                  ? "Clients"
+                  : page === "Member"
+                    ? "Team"
+                    : creativePage
+                      ? "Creatives"
+                      : taskPage
+                        ? "Tasks"
+                        : title(page)}
+              </h1>
+              {creativePage && (
+                <div
+                  className="viewChoice"
+                  role="group"
+                  aria-label="Creative view"
+                >
+                  {(["Gallery", "List"] as const).map((v) => (
+                    <button
+                      key={v}
+                      aria-pressed={page === "Content" && layout === v}
+                      onClick={() => {
+                        setLayout(v);
+                        if (page !== "Content") go("Content");
+                      }}
+                    >
+                      {v}
+                    </button>
+                  ))}
+                  <button
+                    aria-pressed={page === "Media"}
+                    onClick={() => go("Media")}
+                  >
+                    Files
+                  </button>
+                </div>
+              )}
+              {taskPage && (
+                <div className="viewChoice" role="group" aria-label="Task view">
+                  {(current
+                    ? ["Task", "Reminder"]
+                    : ["Task", "Reminder", "Note"]
+                  ).map((v) => (
+                    <button
+                      key={v}
+                      aria-pressed={page === v}
+                      onClick={() => go(v)}
+                    >
+                      {v === "Task" ? "To-do" : title(v)}
+                    </button>
+                  ))}
+                </div>
+              )}
+              {page === "Task" && (
+                <button
+                  onClick={() => add("Task", { checklist: emptyChecklist() })}
+                >
+                  + Personal checklist
+                </button>
+              )}
+              {creativePage ? (
+                <button className="primary" onClick={() => add("Content")}>
+                  + Add creative
+                </button>
+              ) : (
+                forms[page] && (
+                  <button className="primary" onClick={() => add()}>
+                    + New {page.toLowerCase()}
+                  </button>
+                )
+              )}
+            </section>
+          )}
+        {page === "Member" && !arch && (
+          <Team
+            blocked={busy || !online || !!pending.length || !!conflict}
+            apply={async (body) => {
+              saving(true);
+              try {
+                await api("team-work", body);
+                await load();
+                return true;
+              } catch (e) {
+                report(e as Error);
+                return false;
+              } finally {
+                saving(false);
+              }
+            }}
+            rows={rows}
+            edit={open}
+            query={q}
+            add={add}
+          />
+        )}
+        {creativePage && subset && (
           <section>
-            <h1>{page === "Client" ? "Clients" : title(page)}</h1>
-            {page === "Task" && (
-              <button
-                onClick={() => add("Task", { checklist: emptyChecklist() })}
-              >
-                + Personal checklist
-              </button>
-            )}
-            {forms[page] && (
-              <button className="primary" onClick={() => add()}>
-                + New {page.toLowerCase()}
-              </button>
-            )}
+            <strong>
+              {page === "Publication"
+                ? "Platform posts"
+                : subset === "completed"
+                  ? "Completed creatives"
+                  : "Published creatives"}{" "}
+              · {list.length}
+            </strong>
+            <button onClick={() => go("Content")}>Show all creatives</button>
           </section>
         )}
         {scope && !current ? (
           <p>Client not found.</p>
-        ) : page === "Client" ? (
+        ) : page === "Client" || page === "ClientSettings" ? (
           current ? (
             <Workspace
+              settings={page === "ClientSettings"}
               client={current}
               {...{ rows, files, summary, go, view, add }}
               edit={open}
@@ -1420,9 +1844,15 @@ function App() {
             save={save}
           />
         ) : page === "Dashboard" ? (
-          <Home {...{ rows, summary, events, go, view, add }} />
+          <Home {...{ online, rows, summary, events, go, view, add, files }} />
         ) : page === "Analytics" ? (
-          <Reports {...{ api, rows, scope, files, events, load }} />
+          <Reports
+            openRecord={(id) => {
+              const r = rows.find((x) => x.id === id);
+              if (r) view(r);
+            }}
+            {...{ api, rows, scope, files, events, load }}
+          />
         ) : page === "Import" ? (
           <Importer
             blocked={!online || !!pending.length || !!conflict}
@@ -1434,6 +1864,21 @@ function App() {
             rows={rows}
             files={files}
             timeline={page === "Timeline"}
+            blocked={busy || !online || !!pending.length || !!conflict}
+            profile={current ? () => open(current) : undefined}
+            reschedule={async (items, day) => {
+              saving(true);
+              try {
+                await api("reschedule", { items, day });
+                await load();
+                return true;
+              } catch (e) {
+                report(e as Error);
+                return false;
+              } finally {
+                saving(false);
+              }
+            }}
             events={events.filter(
               (e) =>
                 (!scope || scope === e.client) &&
@@ -1442,9 +1887,27 @@ function App() {
             clients={clients}
             view={(id) => view(rows.find((r) => r.id === id)!)}
             add={(day) => add("Task", { planned: day + "T09:00" })}
+            creative={(day) =>
+              add(
+                "Content",
+                day <= today().slice(0, 10) && completeStage
+                  ? { completed: day }
+                  : {
+                      workflow: draftStage,
+                      planned: day + "T09:00",
+                      approval: "Pending",
+                    },
+              )
+            }
             move={(id, day) => {
               const r = rows.find((r) => r.id === id);
-              if (r?.data.planned)
+              if (
+                r?.data.planned &&
+                !r.data.completed &&
+                !completedCreatives.has(r.id) &&
+                !published.has(r.id) &&
+                !cancelled.has(r.id)
+              )
                 save({
                   ...r,
                   data: { ...r.data, planned: day + r.data.planned.slice(10) },
@@ -1584,14 +2047,14 @@ function App() {
           </>
         ) : forms[page] ? (
           <>
-            <label>
-              <input
-                type="checkbox"
-                checked={arch}
-                onChange={(e) => archive(e.target.checked)}
-              />{" "}
-              Archived
-            </label>
+            <select
+              aria-label="Record visibility"
+              value={arch ? "archived" : "current"}
+              onChange={(e) => archive(e.target.value === "archived")}
+            >
+              <option value="current">Current</option>
+              <option value="archived">Archived</option>
+            </select>
             {page === "Task" && (
               <select
                 aria-label="Task status"
@@ -1603,9 +2066,28 @@ function App() {
                 ))}
               </select>
             )}
-            <div className="grid">
+            <div
+              className={
+                page === "Content" ? "creativeLibrary " + layout : "grid"
+              }
+            >
               {list.map((r) => (
-                <article key={r.id} style={{ borderTopColor: r.data.color }}>
+                <article
+                  key={r.id}
+                  style={{ borderTopColor: r.data.color }}
+                  onClick={
+                    page === "Content"
+                      ? (e) => {
+                          if (
+                            !(e.target as Element).closest(
+                              "button,details,a,input",
+                            )
+                          )
+                            view(r);
+                        }
+                      : undefined
+                  }
+                >
                   {r.data.logo && <img width="56" src={r.data.logo} alt="" />}
                   <h2>
                     <button className="recordTitle" onClick={() => view(r)}>
@@ -1614,45 +2096,72 @@ function App() {
                   </h2>
                   {page === "Content" && (
                     <>
-                      <small>
+                      <small className="creativeMeta">
                         {clients.find((c) => c.id === r.client)?.data.name} ·{" "}
-                        {r.data.type}
+                        {r.data.type} ·{" "}
+                        {rows.find((w) => w.id === r.data.workflow)?.data
+                          .name || "Unknown status"}
+                        {r.data.completed || r.data.planned
+                          ? " · " +
+                            (r.data.completed || r.data.planned).slice(0, 10)
+                          : ""}
                       </small>
                       {(() => {
                         const f = coverFile(files, r);
                         return f ? (
-                          <button className="cover" onClick={() => view(r)}>
+                          <div className="cover">
                             <img
                               loading="lazy"
                               src={"/api/files/" + f.id + "?preview=1"}
                               alt={r.data.name}
                             />
-                          </button>
+                          </div>
                         ) : (
-                          <p>No local preview</p>
+                          <p className="missingPreview">No local preview</p>
                         );
                       })()}
-                      <button onClick={() => view(r)}>View details</button>
-                      <button
-                        onClick={() =>
-                          open({
-                            id: crypto.randomUUID(),
-                            kind: "Content",
-                            version: 0,
-                            client: r.client,
-                            data: {
-                              name: r.data.name + " copy",
-                              type: r.data.type,
-                              caption: r.data.caption,
-                              hashtags: r.data.hashtags,
-                              workflow: "Draft",
-                              approval: "Pending",
-                            },
-                          })
-                        }
-                      >
-                        Duplicate creative
-                      </button>
+
+                      {completedCreatives.has(r.id) && !published.has(r.id) && (
+                        <small>No publication recorded</small>
+                      )}
+                      <details className="creativeExtras">
+                        <summary>Actions</summary>
+                        <button disabled={busy} onClick={() => open(r)}>
+                          Edit
+                        </button>
+                        {completeAction(r)}
+                        <button
+                          onClick={() =>
+                            open({
+                              id: crypto.randomUUID(),
+                              kind: "Content",
+                              version: 0,
+                              client: r.client,
+                              data: {
+                                name: r.data.name + " copy",
+                                type: r.data.type,
+                                caption: r.data.caption,
+                                hashtags: r.data.hashtags,
+                                workflow: draftStage,
+                                approval: "Pending",
+                              },
+                            })
+                          }
+                        >
+                          Duplicate creative
+                        </button>
+                        <button onClick={() => addLinks(r)}>
+                          Record publication
+                        </button>
+                        <button
+                          disabled={busy}
+                          onClick={() =>
+                            save({ ...r, data: { ...r.data, archived: !arch } })
+                          }
+                        >
+                          {arch ? "Restore" : "Archive"}
+                        </button>
+                      </details>
                     </>
                   )}
                   {page === "Task" && (
@@ -1674,6 +2183,7 @@ function App() {
                             name: r.data.name,
                             type: "Poster",
                             planned: r.data.day + "T09:00",
+                            workflow: draftStage,
                             approval: "Pending",
                           },
                         })
@@ -1691,6 +2201,7 @@ function App() {
                             ...r,
                             data: {
                               ...r.data,
+                              snoozeUntil: undefined,
                               completed: r.data.completed ? undefined : today(),
                             },
                           })
@@ -1705,8 +2216,7 @@ function App() {
                               ...r,
                               data: {
                                 ...r.data,
-                                lead: 0,
-                                planned: new Date(
+                                snoozeUntil: new Date(
                                   Date.now() + 19800000 + 900000,
                                 )
                                   .toISOString()
@@ -1789,7 +2299,7 @@ function App() {
                                   : String(v)}
                         </p>
                       ))}
-                  {["Content", "Note"].includes(page) && (
+                  {page === "Note" && (
                     <>
                       {page === "Note" &&
                         files.filter((f) => f.record === r.id).map(preview)}
@@ -1797,37 +2307,23 @@ function App() {
                     </>
                   )}
                   {page === "Content" && (
-                    <>
-                      <button onClick={() => addLinks(r)}>
-                        Record publication
-                      </button>
+                    <div
+                      className="creativePosts"
+                      aria-label="Recorded publications"
+                    >
                       {rows
                         .filter(
                           (p) =>
                             p.kind === "Publication" &&
-                            p.data.content === r.id &&
-                            !p.data.archived,
+                            !p.data.archived &&
+                            p.data.content === r.id,
                         )
                         .map((p) => (
-                          <p key={p.id}>
-                            {p.data.platform} · {p.data.outcome} ·{" "}
-                            {p.data.actual}
-                            {p.data.url && (
-                              <>
-                                {" "}
-                                ·{" "}
-                                <a
-                                  target="_blank"
-                                  rel="noopener noreferrer"
-                                  href={p.data.url}
-                                >
-                                  View post
-                                </a>
-                              </>
-                            )}
-                          </p>
+                          <span key={p.id}>
+                            {p.data.platform} · {p.data.outcome}
+                          </span>
                         ))}
-                    </>
+                    </div>
                   )}
                   {page === "Note" &&
                     ["Task", "Reminder"].map((kind) => (
@@ -1952,13 +2448,16 @@ function App() {
                               data: {
                                 campaign: r.id,
                                 name: r.data.name,
-                                workflow: "Draft",
-                                approval: "Pending",
+                                workflow: completeStage ?? draftStage,
+                                completed: completeStage
+                                  ? today().slice(0, 10)
+                                  : undefined,
+                                approval: completeStage ? undefined : "Pending",
                               },
                             })
                           }
                         >
-                          Add creative
+                          Add campaign creative
                         </button>
                       )}
                     </div>
@@ -1982,30 +2481,34 @@ function App() {
                       Link task
                     </button>
                   )}
-                  <button disabled={busy} onClick={() => open(r)}>
-                    Edit
-                  </button>{" "}
-                  <button
-                    disabled={busy}
-                    onClick={() =>
-                      (arch ||
-                        r.kind !== "Workflow" ||
-                        confirm(
-                          "Archive " +
-                            r.data.name +
-                            "? " +
-                            rows.filter(
-                              (x) =>
-                                x.kind === "Content" &&
-                                x.data.workflow === r.id,
-                            ).length +
-                            " creatives use this workflow.",
-                        )) &&
-                      save({ ...r, data: { ...r.data, archived: !arch } })
-                    }
-                  >
-                    {arch ? "Restore" : "Archive"}
-                  </button>
+                  {page !== "Content" && (
+                    <button disabled={busy} onClick={() => open(r)}>
+                      Edit
+                    </button>
+                  )}{" "}
+                  {page !== "Content" && (
+                    <button
+                      disabled={busy}
+                      onClick={() =>
+                        (arch ||
+                          r.kind !== "Workflow" ||
+                          confirm(
+                            "Archive " +
+                              r.data.name +
+                              "? " +
+                              rows.filter(
+                                (x) =>
+                                  x.kind === "Content" &&
+                                  x.data.workflow === r.id,
+                              ).length +
+                              " creatives use this workflow.",
+                          )) &&
+                        save({ ...r, data: { ...r.data, archived: !arch } })
+                      }
+                    >
+                      {arch ? "Restore" : "Archive"}
+                    </button>
+                  )}
                 </article>
               ))}
             </div>
@@ -2014,14 +2517,18 @@ function App() {
                 <h2>
                   {q || arch
                     ? "No matching records"
-                    : "Your " + page.toLowerCase() + " list is empty"}
+                    : page === "Content"
+                      ? "No creatives yet"
+                      : "Your " + page.toLowerCase() + " list is empty"}
                 </h2>
                 <p>
                   {q || arch
                     ? "Try another filter."
-                    : "Use the new " +
-                      page.toLowerCase() +
-                      " button to add your first record."}
+                    : page === "Content"
+                      ? "Choose Add creative to record work or attach media."
+                      : "Use the new " +
+                        page.toLowerCase() +
+                        " button to add your first record."}
                 </p>
               </article>
             )}
@@ -2033,7 +2540,73 @@ function App() {
       {focused && (
         <Detail
           key={focused.id}
-          taskActions={taskActionsFor(focused)}
+          archivePost={async (p) => {
+            saving(true);
+            try {
+              await save({ ...p, data: { ...p.data, archived: true } });
+            } finally {
+              saving(false);
+            }
+          }}
+          taskActions={
+            focused.kind === "Content" ? (
+              <>
+                {completeAction(focused)}
+                <details>
+                  <summary>Manage publication history</summary>
+                  <button
+                    disabled={busy || focused.data.archived}
+                    onClick={() => {
+                      inspect("");
+                      open({
+                        kind: "Publication",
+                        version: 0,
+                        id: crypto.randomUUID(),
+                        client: focused.client,
+                        data: { content: focused.id, name: focused.data.name },
+                      });
+                    }}
+                  >
+                    Record outcome
+                  </button>
+                  {rows
+                    .filter(
+                      (p) =>
+                        p.kind === "Publication" &&
+                        p.data.content === focused.id &&
+                        p.data.archived,
+                    )
+                    .map((p) => (
+                      <section key={p.id}>
+                        <span>
+                          {p.data.platform} · {p.data.actual.replace("T", " ")}{" "}
+                          · {p.data.outcome}
+                        </span>
+                        <button
+                          disabled={busy}
+                          onClick={async () => {
+                            saving(true);
+                            try {
+                              await save({
+                                ...p,
+                                data: { ...p.data, archived: !p.data.archived },
+                              });
+                            } finally {
+                              saving(false);
+                            }
+                          }}
+                        >
+                          {p.data.archived ? "Restore" : "Archive"}
+                        </button>
+                      </section>
+                    ))}
+                </details>
+                {notice}
+              </>
+            ) : (
+              taskActionsFor(focused)
+            )
+          }
           busy={busy}
           row={focused}
           rows={rows}
@@ -2052,7 +2625,9 @@ function App() {
               ? "clientEditor"
               : edit.kind === "Task"
                 ? "taskEditor"
-                : undefined
+                : edit.kind === "Content"
+                  ? "creativeEditor"
+                  : undefined
           }
           aria-labelledby={
             !["Billing", "Payment"].includes(edit.kind)
@@ -2060,6 +2635,7 @@ function App() {
               : undefined
           }
           onChangeCapture={() => {
+            if (edit.kind === "Content" && error) err("");
             dirty.current = true;
           }}
           onCancel={(e) => {
@@ -2080,13 +2656,23 @@ function App() {
             <form
               onSubmit={(e) => {
                 e.preventDefault();
-                submit(edit);
+                submit(
+                  edit,
+                  (e.nativeEvent as SubmitEvent).submitter?.getAttribute(
+                    "value",
+                  ) === "another",
+                );
               }}
             >
               <h2 id="editorTitle">
                 {linkOnly
                   ? "Add links · " + d.name
-                  : (edit.version ? "Edit " : "New ") + edit.kind.toLowerCase()}
+                  : edit.kind === "Content"
+                    ? edit.version
+                      ? "Edit creative"
+                      : "Add creative"
+                    : (edit.version ? "Edit " : "New ") +
+                      edit.kind.toLowerCase()}
               </h2>
               {edit.kind === "Client" && (
                 <div className="clientJump">
@@ -2120,9 +2706,47 @@ function App() {
               )}
               <div
                 className={
-                  edit.kind === "Client" ? "clientFields" : "plainFields"
+                  edit.kind === "Content"
+                    ? "creativeFields"
+                    : edit.kind === "Client"
+                      ? "clientFields"
+                      : "plainFields"
                 }
               >
+                {edit.kind === "Content" && !linkOnly && (
+                  <>
+                    {(edit.version > 0 ||
+                      (!!scope && edit.client === scope)) && (
+                      <small>
+                        {clients.find((c) => c.id === edit.client)?.data.name}
+                      </small>
+                    )}
+                    {sameWork && (
+                      <small role="status">
+                        Similar creative for this client · {sameWork.data.name}{" "}
+                        · {sameWork.data.type} ·{" "}
+                        {(
+                          sameWork.data.completed ||
+                          sameWork.data.planned ||
+                          "No date"
+                        ).slice(0, 10)}
+                        . Check before saving a second copy.
+                      </small>
+                    )}
+                    {finished && d.planned && (
+                      <small>
+                        Original deadline · {taskTime(d.planned)}. Record the
+                        actual work date separately.
+                      </small>
+                    )}
+                    {finished && !d.completed && (
+                      <small>
+                        Enter the work date to include this creative in monthly
+                        production totals.
+                      </small>
+                    )}
+                  </>
+                )}
                 {!linkOnly && edit.kind === "Task" && edit.version > 0 ? (
                   <p className="taskOwner">
                     <small>Owner</small>{" "}
@@ -2133,18 +2757,37 @@ function App() {
                   </p>
                 ) : (
                   !linkOnly &&
-                  (edit.client || edit.kind === "Task") && (
+                  !["Workflow", "Member", "Client"].includes(edit.kind) &&
+                  !(
+                    edit.kind === "Content" &&
+                    (edit.version > 0 || edit.client === scope)
+                  ) && (
                     <label>
                       {edit.kind === "Task" && d.checklist
                         ? "Client (optional)"
                         : "Client"}
                       <select
+                        required={!(edit.kind === "Task" && d.checklist)}
                         disabled={!!edit.version || !!d.source || !!d.campaign}
                         value={edit.client || ""}
                         onChange={(e) =>
-                          open({ ...edit, client: e.target.value || null })
+                          open({
+                            ...edit,
+                            client: e.target.value || null,
+                            data: {
+                              ...d,
+                              dependsOn: undefined,
+                              content: undefined,
+                              ...(!e.target.value
+                                ? { assignee: undefined, repeat: undefined }
+                                : {}),
+                            },
+                          })
                         }
                       >
+                        {edit.kind !== "Task" && !edit.client && (
+                          <option value="">Choose a client</option>
+                        )}
                         {edit.kind === "Task" &&
                           !d.source &&
                           !d.campaign &&
@@ -2207,7 +2850,14 @@ function App() {
                 )}
                 {!linkOnly &&
                   forms[edit.kind].split(" ").map((k) =>
-                    k === "checklist" ? (
+                    k === "lead" ? (
+                      <LeadPicker
+                        key={k}
+                        value={d.lead}
+                        defaultMinutes={edit.kind === "Target" ? 4320 : 30}
+                        change={(v) => change("lead", v)}
+                      />
+                    ) : k === "checklist" ? (
                       <ChecklistEditor
                         key={k}
                         fixed={!!edit.version && !edit.client}
@@ -2236,271 +2886,362 @@ function App() {
                           </h3>
                         )}
                         <div className="fieldSlot" data-field={k}>
-                          <label>
-                            {edit.kind === "Target" && k === "lead"
-                              ? "Remind minutes before (default 4320 · 3 days)"
-                              : edit.kind === "Task" && k === "type"
-                                ? "Category (optional)"
-                                : label(k)}
-                            {k === "color" && (
-                              <output>{d.color || "#4058da"}</output>
-                            )}
-                            {k === "pinned" ? (
-                              <input
-                                type="checkbox"
-                                checked={!!d[k]}
-                                onChange={(e) => change(k, e.target.checked)}
-                              />
-                            ) : choices[k] ? (
-                              <select
-                                required={!["Task", "Note"].includes(edit.kind)}
-                                value={d[k] || ""}
-                                onChange={(e) =>
-                                  change(k, e.target.value || undefined)
-                                }
-                              >
-                                <option value="">Choose…</option>
-                                {rows
-                                  .filter(
-                                    (r) =>
-                                      r.kind === choices[k] &&
-                                      (!r.client || r.client === edit.client) &&
-                                      (!r.data.archived || r.id === d[k]),
-                                  )
-                                  .sort(
-                                    (a, b) => a.data.position - b.data.position,
-                                  )
-                                  .map((r) => (
-                                    <option key={r.id} value={r.id}>
-                                      {r.data.name}
-                                    </option>
-                                  ))}
-                              </select>
-                            ) : k === "logo" || k === "landscapeLogo" ? (
-                              <>
-                                <span className="logoBox">
-                                  {d[k] ? (
-                                    <img
-                                      className="brandPreview"
-                                      src={d[k]}
-                                      alt=""
-                                    />
-                                  ) : (
-                                    <svg
-                                      width="34"
-                                      height="34"
-                                      viewBox="0 0 24 24"
-                                      fill="none"
-                                      stroke="currentColor"
-                                      strokeWidth="1.5"
-                                      aria-hidden="true"
-                                    >
-                                      <rect
-                                        x="3"
-                                        y="3"
-                                        width="18"
-                                        height="18"
-                                        rx="3"
-                                      />
-                                      <circle cx="9" cy="9" r="2" />
-                                      <path d="m3 18 5-5 4 4 5-6 4 5" />
-                                    </svg>
-                                  )}
-                                  <span>
-                                    {d[k] ? "Replace logo" : "Choose logo"}
-                                  </span>
-                                </span>
+                          {[
+                            "planned",
+                            "day",
+                            "start",
+                            "end",
+                            "renewal",
+                            "due",
+                            "actual",
+                            "completed",
+                          ].includes(k) ? (
+                            <DateField
+                              title={
+                                edit.kind === "Content" && k === "planned"
+                                  ? finished
+                                    ? "Work date and time (IST)"
+                                    : "Planned date and time (IST)"
+                                  : label(k)
+                              }
+                              value={
+                                finished && k === "planned"
+                                  ? d.completed || ""
+                                  : (d[k] ?? "")
+                              }
+                              allowDateOnly={finished && k === "planned"}
+                              timed={
+                                k === "planned" ||
+                                k === "completed" ||
+                                (k === "actual" && d.actual?.length !== 10)
+                              }
+                              required={
+                                [
+                                  "day",
+                                  "start",
+                                  "end",
+                                  "renewal",
+                                  "actual",
+                                ].includes(k) ||
+                                (k === "planned" && edit.kind === "Reminder")
+                              }
+                              change={(v) =>
+                                change(
+                                  finished && k === "planned" ? "completed" : k,
+                                  v,
+                                )
+                              }
+                            />
+                          ) : (
+                            <label>
+                              {edit.kind === "Content" && k === "workflow"
+                                ? "Status"
+                                : edit.kind === "Task" && k === "type"
+                                  ? "Category (optional)"
+                                  : label(k)}
+                              {k === "color" && (
+                                <output>{d.color || "#4058da"}</output>
+                              )}
+                              {k === "pinned" ? (
                                 <input
-                                  type="file"
-                                  aria-label={label(k)}
-                                  disabled={busy}
-                                  accept=".png,.jpg,.jpeg,.jfif,.webp,image/jpeg,image/png,image/webp"
-                                  onChange={async (e) => {
-                                    const file = e.target.files?.[0];
-                                    if (!file) return;
-                                    e.target.value = "";
-                                    err("");
-                                    saving(true);
-                                    try {
-                                      const src = await readLogo(file);
-                                      open((current) =>
-                                        current && current.id === edit.id
-                                          ? {
-                                              ...current,
-                                              data: {
-                                                ...current.data,
-                                                [k]: src,
-                                              },
-                                            }
-                                          : current,
-                                      );
-                                    } catch (error) {
-                                      err(
-                                        label(k) +
-                                          " · " +
-                                          (error as Error).message,
-                                      );
-                                    } finally {
-                                      saving(false);
-                                    }
-                                  }}
+                                  type="checkbox"
+                                  checked={!!d[k]}
+                                  onChange={(e) => change(k, e.target.checked)}
                                 />
-                              </>
-                            ) : k === "budget" ? (
-                              <>
+                              ) : choices[k] ? (
+                                <select
+                                  required={
+                                    !["Task", "Note"].includes(edit.kind)
+                                  }
+                                  value={d[k] || ""}
+                                  onChange={(e) =>
+                                    change(k, e.target.value || undefined)
+                                  }
+                                >
+                                  <option value="">Choose…</option>
+                                  {rows
+                                    .filter(
+                                      (r) =>
+                                        r.kind === choices[k] &&
+                                        (!r.client ||
+                                          r.client === edit.client) &&
+                                        (!r.data.archived || r.id === d[k]),
+                                    )
+                                    .sort(
+                                      (a, b) =>
+                                        a.data.position - b.data.position,
+                                    )
+                                    .map((r) => (
+                                      <option key={r.id} value={r.id}>
+                                        {r.data.name}
+                                      </option>
+                                    ))}
+                                </select>
+                              ) : k === "logo" || k === "landscapeLogo" ? (
+                                <>
+                                  <span className="logoBox">
+                                    {d[k] ? (
+                                      <img
+                                        className="brandPreview"
+                                        src={d[k]}
+                                        alt=""
+                                      />
+                                    ) : (
+                                      <svg
+                                        width="34"
+                                        height="34"
+                                        viewBox="0 0 24 24"
+                                        fill="none"
+                                        stroke="currentColor"
+                                        strokeWidth="1.5"
+                                        aria-hidden="true"
+                                      >
+                                        <rect
+                                          x="3"
+                                          y="3"
+                                          width="18"
+                                          height="18"
+                                          rx="3"
+                                        />
+                                        <circle cx="9" cy="9" r="2" />
+                                        <path d="m3 18 5-5 4 4 5-6 4 5" />
+                                      </svg>
+                                    )}
+                                    <span>
+                                      {d[k] ? "Replace logo" : "Choose logo"}
+                                    </span>
+                                  </span>
+                                  <input
+                                    type="file"
+                                    aria-label={label(k)}
+                                    disabled={busy}
+                                    accept=".png,.jpg,.jpeg,.jfif,.webp,image/jpeg,image/png,image/webp"
+                                    onChange={async (e) => {
+                                      const file = e.target.files?.[0];
+                                      if (!file) return;
+                                      e.target.value = "";
+                                      err("");
+                                      saving(true);
+                                      try {
+                                        const src = await readLogo(file);
+                                        open((current) =>
+                                          current && current.id === edit.id
+                                            ? {
+                                                ...current,
+                                                data: {
+                                                  ...current.data,
+                                                  [k]: src,
+                                                },
+                                              }
+                                            : current,
+                                        );
+                                      } catch (error) {
+                                        err(
+                                          label(k) +
+                                            " · " +
+                                            (error as Error).message,
+                                        );
+                                      } finally {
+                                        saving(false);
+                                      }
+                                    }}
+                                  />
+                                </>
+                              ) : k === "budget" ? (
+                                <>
+                                  <input
+                                    name="budget"
+                                    type="number"
+                                    required
+                                    min="0"
+                                    max="10000000000"
+                                    step="0.01"
+                                    defaultValue={
+                                      d.budget == null ? "" : d.budget / 100
+                                    }
+                                    onChange={(e) =>
+                                      change(
+                                        k,
+                                        e.target.value === ""
+                                          ? undefined
+                                          : Math.round(
+                                              e.target.valueAsNumber * 100,
+                                            ),
+                                      )
+                                    }
+                                  />
+                                  <small>
+                                    Enter whole currency units and decimals ·{" "}
+                                    {money(
+                                      d.budget || 0,
+                                      /^[A-Z]{3}$/.test(d.currency)
+                                        ? d.currency
+                                        : "INR",
+                                    )}
+                                  </small>
+                                </>
+                              ) : options[k] ? (
+                                <select
+                                  required={!["approval", "basis"].includes(k)}
+                                  disabled={k === "category" && !!edit.version}
+                                  value={d[k] || ""}
+                                  onChange={(e) => change(k, e.target.value)}
+                                >
+                                  <option value="">
+                                    {k === "approval"
+                                      ? "Not recorded"
+                                      : "Choose…"}
+                                  </option>
+                                  {options[k].map((o) => (
+                                    <option key={o}>{o}</option>
+                                  ))}
+                                </select>
+                              ) : [
+                                  "description",
+                                  "guidelines",
+                                  "caption",
+                                  "feedback",
+                                  "body",
+                                ].includes(k) ? (
+                                <textarea
+                                  required={
+                                    edit.kind === "Note" && k === "body"
+                                  }
+                                  value={d[k] || ""}
+                                  onChange={(e) => change(k, e.target.value)}
+                                />
+                              ) : (
                                 <input
-                                  name="budget"
-                                  type="number"
-                                  required
-                                  min="0"
-                                  max="10000000000"
-                                  step="0.01"
-                                  defaultValue={
-                                    d.budget == null ? "" : d.budget / 100
+                                  maxLength={
+                                    edit.kind === "Content" &&
+                                    ["name", "type"].includes(k)
+                                      ? 180
+                                      : undefined
+                                  }
+                                  pattern={
+                                    edit.kind === "Content" &&
+                                    ["name", "type"].includes(k)
+                                      ? ".*\\S.*"
+                                      : undefined
+                                  }
+                                  min={
+                                    edit.kind === "Content" && k === "lead"
+                                      ? 0
+                                      : undefined
+                                  }
+                                  max={
+                                    edit.kind === "Content" && k === "lead"
+                                      ? 525600
+                                      : undefined
+                                  }
+                                  list={
+                                    k === "type" &&
+                                    ["Target", "Content"].includes(edit.kind)
+                                      ? "creativeTypes"
+                                      : undefined
+                                  }
+                                  required={
+                                    [
+                                      "name",
+                                      "position",
+                                      "month",
+                                      "quantity",
+                                      "platform",
+                                      "objective",
+                                      "provenance",
+                                    ].includes(k) ||
+                                    (k === "type" && edit.kind !== "Task") ||
+                                    (k === "services" &&
+                                      edit.kind === "Contract")
+                                  }
+                                  aria-describedby={
+                                    error ? "formError" : undefined
+                                  }
+                                  type={
+                                    k === "month"
+                                      ? "month"
+                                      : [
+                                            "views",
+                                            "likes",
+                                            "reach",
+                                            "shares",
+                                            "impressions",
+                                            "replies",
+                                            "reposts",
+                                            "amount",
+                                            "budget",
+                                            "quantity",
+                                            "position",
+                                            "lead",
+                                          ].includes(k)
+                                        ? "number"
+                                        : k === "website"
+                                          ? "url"
+                                          : ["email", "color"].includes(k)
+                                            ? k
+                                            : "text"
+                                  }
+                                  placeholder={
+                                    edit.kind === "Content"
+                                      ? (
+                                          {
+                                            name: "Give this creative a title",
+                                            type: "Reel, Poster or custom type",
+                                            platforms: "Instagram, Facebook",
+                                            lead: "30",
+                                          } as Record<string, string>
+                                        )[k]
+                                      : edit.kind === "Client"
+                                        ? (
+                                            {
+                                              colors: "#4058DA, #FFFFFF",
+                                              fonts: "e.g. Inter, Lora",
+                                              website: "https://",
+                                              services:
+                                                "e.g. Reels, photography",
+                                            } as Record<string, string>
+                                          )[k]
+                                        : undefined
+                                  }
+                                  value={
+                                    d[k] ?? (k === "color" ? "#4058da" : "")
                                   }
                                   onChange={(e) =>
                                     change(
                                       k,
-                                      e.target.value === ""
-                                        ? undefined
-                                        : Math.round(
-                                            e.target.valueAsNumber * 100,
-                                          ),
+                                      e.target.type === "number"
+                                        ? e.target.value === ""
+                                          ? undefined
+                                          : e.target.valueAsNumber
+                                        : e.target.value,
                                     )
                                   }
                                 />
-                                <small>
-                                  Enter whole currency units and decimals ·{" "}
-                                  {money(
-                                    d.budget || 0,
-                                    /^[A-Z]{3}$/.test(d.currency)
-                                      ? d.currency
-                                      : "INR",
-                                  )}
-                                </small>
-                              </>
-                            ) : options[k] ? (
-                              <select
-                                required
-                                disabled={k === "category" && !!edit.version}
-                                value={d[k] || ""}
-                                onChange={(e) => change(k, e.target.value)}
-                              >
-                                <option value="">Choose…</option>
-                                {options[k].map((o) => (
-                                  <option key={o}>{o}</option>
-                                ))}
-                              </select>
-                            ) : [
-                                "description",
-                                "guidelines",
-                                "caption",
-                                "feedback",
-                                "body",
-                              ].includes(k) ? (
-                              <textarea
-                                required={edit.kind === "Note" && k === "body"}
-                                value={d[k] || ""}
-                                onChange={(e) => change(k, e.target.value)}
-                              />
-                            ) : (
-                              <input
-                                list={
-                                  k === "type" &&
-                                  ["Target", "Content"].includes(edit.kind)
-                                    ? "creativeTypes"
-                                    : undefined
-                                }
-                                required={
-                                  [
-                                    "name",
-                                    "position",
-                                    "day",
-                                    "month",
-                                    "quantity",
-                                    "renewal",
-                                    "start",
-                                    "end",
-                                    "platform",
-                                    "objective",
-                                    "provenance",
-                                    "actual",
-                                  ].includes(k) ||
-                                  (k === "type" && edit.kind !== "Task") ||
-                                  (k === "planned" &&
-                                    edit.kind === "Reminder") ||
-                                  (k === "services" && edit.kind === "Contract")
-                                }
-                                aria-describedby={
-                                  error ? "formError" : undefined
-                                }
-                                type={
-                                  k === "month"
-                                    ? "month"
-                                    : [
-                                          "day",
-                                          "start",
-                                          "end",
-                                          "renewal",
-                                          "due",
-                                        ].includes(k)
-                                      ? "date"
-                                      : k === "actual" &&
-                                          d.actual?.length === 10
-                                        ? "date"
-                                        : [
-                                              "planned",
-                                              "actual",
-                                              "completed",
-                                            ].includes(k)
-                                          ? "datetime-local"
-                                          : [
-                                                "views",
-                                                "likes",
-                                                "reach",
-                                                "shares",
-                                                "impressions",
-                                                "replies",
-                                                "reposts",
-                                                "amount",
-                                                "budget",
-                                                "quantity",
-                                                "position",
-                                                "lead",
-                                              ].includes(k)
-                                            ? "number"
-                                            : k === "website"
-                                              ? "url"
-                                              : ["email", "color"].includes(k)
-                                                ? k
-                                                : "text"
-                                }
-                                placeholder={
-                                  edit.kind === "Client"
-                                    ? (
-                                        {
-                                          colors: "#4058DA, #FFFFFF",
-                                          fonts: "e.g. Inter, Lora",
-                                          website: "https://",
-                                          services: "e.g. Reels, photography",
-                                        } as Record<string, string>
-                                      )[k]
-                                    : undefined
-                                }
-                                value={d[k] ?? (k === "color" ? "#4058da" : "")}
-                                onChange={(e) =>
-                                  change(
-                                    k,
-                                    e.target.type === "number"
-                                      ? e.target.value === ""
-                                        ? undefined
-                                        : e.target.valueAsNumber
-                                      : e.target.value,
-                                  )
-                                }
-                              />
+                              )}
+                            </label>
+                          )}
+                          {edit.kind === "Content" && k === "type" && (
+                            <div className="chips">
+                              {["Poster", "Reel", "Banner", "Story"].map(
+                                (t) => (
+                                  <button
+                                    type="button"
+                                    key={t}
+                                    aria-pressed={d.type === t}
+                                    onClick={() => change(k, t)}
+                                  >
+                                    {t}
+                                  </button>
+                                ),
+                              )}
+                            </div>
+                          )}
+                          {edit.kind === "Content" &&
+                            k === "planned" &&
+                            finished &&
+                            d.completed?.startsWith(today().slice(0, 10)) && (
+                              <small>Today · Change for earlier work</small>
                             )}
-                          </label>
                           {["logo", "landscapeLogo"].includes(k) && d[k] && (
                             <button
                               type="button"
@@ -2518,40 +3259,6 @@ function App() {
                         </div>
                       </Fragment>
                     ),
-                  )}
-                {edit.kind === "Content" && !linkOnly && edit.version > 0 && (
-                  <label>
-                    Cover
-                    <select
-                      value={d.cover || ""}
-                      onChange={(e) =>
-                        change("cover", e.target.value || undefined)
-                      }
-                    >
-                      <option value="">Automatic</option>
-                      {files
-                        .filter(
-                          (f) =>
-                            f.record === edit.id &&
-                            f.mime !== "application/pdf",
-                        )
-                        .map((f) => (
-                          <option key={f.id} value={f.id}>
-                            {f.name}
-                          </option>
-                        ))}
-                    </select>
-                  </label>
-                )}
-                {edit.kind === "Content" &&
-                  !linkOnly &&
-                  ["Complete", "Approved"].includes(
-                    rows.find((w) => w.id === d.workflow)?.data.category,
-                  ) &&
-                  ["Pending", "Corrections"].includes(d.approval) && (
-                    <p role="alert">
-                      Approval is still open. Check the workflow before saving.
-                    </p>
                   )}
                 <datalist id="creativeTypes">
                   {Array.from(
@@ -2624,23 +3331,97 @@ function App() {
                     )}
                   </fieldset>
                 )}
-                {edit.kind === "Content" && (!edit.version || linkOnly) && (
+                {edit.kind === "Content" && (
                   <>
                     {!linkOnly && (
-                      <label>
-                        Media and thumbnail
-                        <input
-                          type="file"
-                          multiple
-                          accept="image/png,image/jpeg,image/webp,video/mp4,video/webm,video/quicktime"
-                          onChange={(e) =>
-                            attach(Array.from(e.target.files || []))
-                          }
-                        />
-                      </label>
+                      <div
+                        className="mediaQueue"
+                        onDragOver={(e) => e.preventDefault()}
+                        onDrop={(e) => {
+                          e.preventDefault();
+                          queueCreativeFiles(Array.from(e.dataTransfer.files));
+                        }}
+                      >
+                        <label>
+                          Drop media here or choose files
+                          <input
+                            type="file"
+                            multiple
+                            accept=".png,.jpg,.jpeg,.webp,.mp4,.webm,.mov"
+                            onChange={(e) => {
+                              const files = Array.from(
+                                e.currentTarget.files || [],
+                              );
+                              e.currentTarget.value = "";
+                              queueCreativeFiles(files);
+                            }}
+                          />
+                        </label>
+                        <small>
+                          Optional · PNG, JPEG, WebP, MP4, MOV or WebM · 512 MiB
+                          per file
+                        </small>
+                        {media.map((file, i) => (
+                          <section key={i}>
+                            <LocalPreview file={file} known={knownFiles} />
+                            <button
+                              type="button"
+                              aria-label={"Remove " + file.name}
+                              onClick={() =>
+                                attach(media.filter((f) => f !== file))
+                              }
+                            >
+                              Remove
+                            </button>
+                          </section>
+                        ))}
+                      </div>
                     )}
-                    <Links links={links} set={setLinks} />
+                    {(!edit.version || linkOnly) && (
+                      <Links
+                        key={edit.id}
+                        workDay={d.completed?.slice(0, 10)}
+                        links={links}
+                        set={(next) => {
+                          dirty.current = true;
+                          setLinks(next);
+                        }}
+                      />
+                    )}{" "}
+                    {!linkOnly && (
+                      <CreativeExtras
+                        key={edit.id}
+                        row={edit}
+                        rows={rows}
+                        files={files}
+                        finished={finished}
+                        change={change}
+                      />
+                    )}
+                    {media.length > 0 && (
+                      <small>
+                        {media.some((m) =>
+                          files.some(
+                            (f) =>
+                              f.client === edit.client &&
+                              f.name === m.name &&
+                              f.bytes === m.size,
+                          ),
+                        )
+                          ? "A file with this name and size already exists for this client. Check before saving."
+                          : ""}
+                      </small>
+                    )}
                   </>
+                )}
+                {!linkOnly && ["Task", "Content"].includes(edit.kind) && (
+                  <Assignment
+                    history={api}
+                    key={edit.id}
+                    row={edit}
+                    rows={rows}
+                    change={change}
+                  />
                 )}
               </div>
               {edit.kind === "Workflow" &&
@@ -2664,6 +3445,16 @@ function App() {
                 <button disabled={busy} className="primary">
                   {busy ? "Saving…" : "Save"}
                 </button>
+                {edit.kind === "Content" &&
+                  !edit.version &&
+                  !linkOnly &&
+                  online &&
+                  !pending.length &&
+                  !conflict && (
+                    <button disabled={busy} type="submit" value="another">
+                      Save & add another
+                    </button>
+                  )}
               </section>
             </form>
           )}

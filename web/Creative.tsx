@@ -1,3 +1,4 @@
+import { DateField } from "./DateField";
 import { taskTime } from "./taskDisplay";
 import { money, currencyOf } from "./Payments";
 import React, { useState, useEffect, useRef } from "react";
@@ -12,9 +13,11 @@ type Details = {
   edit: (r: Row) => void;
   move: (r: Row) => void;
   link: (r: Row) => void;
+  archivePost: (p: Row) => void;
 };
 export function Detail({
   taskActions,
+  archivePost,
   busy,
   row,
   rows,
@@ -30,6 +33,9 @@ export function Detail({
     modal.current?.showModal();
   }, []);
   const d = row.data;
+  const finished =
+    row.kind === "Content" &&
+    rows.some((w) => w.id === d.workflow && w.data.category === "Complete");
   const posts = rows
     .filter(
       (p) =>
@@ -135,6 +141,9 @@ export function Detail({
                 <small>Link missing</small>
               )}
               <button onClick={() => change(p)}>Edit link</button>
+              <button disabled={busy} onClick={() => archivePost(p)}>
+                Archive
+              </button>
             </section>
           ))}
         </>
@@ -157,11 +166,13 @@ export function Detail({
         .map(([k, v]) => (
           <div key={k}>
             <h4>
-              {k === "day" && row.kind === "Payment"
-                ? "Date received"
-                : k === "bill"
-                  ? "Applied to"
-                  : k[0].toUpperCase() + k.slice(1)}
+              {finished && k === "completed"
+                ? "Work date (IST)"
+                : k === "day" && row.kind === "Payment"
+                  ? "Date received"
+                  : k === "bill"
+                    ? "Applied to"
+                    : k[0].toUpperCase() + k.slice(1)}
             </h4>
             <p>
               {row.kind === "Task" && ["planned", "completed"].includes(k)
@@ -216,25 +227,32 @@ export function Detail({
           </p>
         ))}
       <section>
-        {d.planned && !d.completed && !d.archived && (
-          <button
-            disabled={busy}
-            onClick={() => {
-              change(row);
-              requestAnimationFrame(() =>
-                document
-                  .querySelector<HTMLInputElement>(
-                    'dialog[open] [data-field="planned"] input',
-                  )
-                  ?.focus(),
-              );
-            }}
-          >
-            Reschedule
-          </button>
-        )}
+        {d.planned &&
+          !finished &&
+          !d.completed &&
+          !d.archived &&
+          !posts.some((p) => p.data.outcome === "Published") &&
+          !rows.some(
+            (w) => w.id === d.workflow && w.data.category === "Cancelled",
+          ) && (
+            <button
+              disabled={busy}
+              onClick={() => {
+                change(row);
+                requestAnimationFrame(() =>
+                  document
+                    .querySelector<HTMLInputElement>(
+                      'dialog[open] [data-field="planned"] input',
+                    )
+                    ?.focus(),
+                );
+              }}
+            >
+              Reschedule
+            </button>
+          )}
         <button disabled={busy} onClick={() => change(row)}>
-          Edit {row.kind.toLowerCase()}
+          Edit {row.kind === "Content" ? "creative" : row.kind.toLowerCase()}
         </button>
         {index >= 0 && siblings.length > 1 && (
           <>
@@ -264,9 +282,11 @@ export function entry(platform = ""): Entry {
   return { id: crypto.randomUUID(), platform, date: "", time: "", url: "" };
 }
 export function Links({
+  workDay,
   links,
   set,
 }: {
+  workDay?: string;
   links: Entry[];
   set: (a: Entry[]) => void;
 }) {
@@ -279,21 +299,48 @@ export function Links({
     );
   }
   return (
-    <fieldset>
-      <legend>Manual publication links</legend>
-      <small>Only record posts you published externally.</small>
-      <label>
-        <input
-          type="checkbox"
-          checked={same}
-          onChange={(e) => {
-            together(e.target.checked);
-            if (e.target.checked)
-              set(links.map((l) => ({ ...l, date: links[0].date })));
-          }}
-        />{" "}
-        Use same date for all
-      </label>
+    <fieldset
+      className={links.length ? "publicationEditor" : "publicationEmpty"}
+    >
+      <legend>Publication links</legend>
+      <div className="chips">
+        {["Instagram", "Facebook", "YouTube", "LinkedIn"].map((platform) => (
+          <button
+            type="button"
+            key={platform}
+            disabled={links.some((l) => l.platform === platform)}
+            onClick={() => {
+              const empty = links.findIndex((l) => !l.platform && !l.url);
+              if (empty >= 0) update(empty, "platform", platform);
+              else
+                set([
+                  ...links,
+                  {
+                    ...entry(platform),
+                    date: same ? links[0]?.date || workDay || "" : "",
+                  },
+                ]);
+            }}
+          >
+            {platform}
+          </button>
+        ))}
+      </div>
+      {!!links.length && <small>Record external posts in India time.</small>}
+      {links.length > 1 && (
+        <label>
+          <input
+            type="checkbox"
+            checked={same}
+            onChange={(e) => {
+              together(e.target.checked);
+              if (e.target.checked)
+                set(links.map((l) => ({ ...l, date: links[0].date })));
+            }}
+          />{" "}
+          Use same date for all
+        </label>
+      )}
       {links.map((l, i) => (
         <div className="linkForm" key={l.id}>
           <label>
@@ -301,20 +348,20 @@ export function Links({
             <input
               required
               list="platformNames"
+              maxLength={180}
+              pattern={".*\\S.*"}
+              placeholder="Choose or enter a platform"
               value={l.platform}
               onChange={(e) => update(i, "platform", e.target.value)}
             />
           </label>
           {(!i || !same) && (
-            <label>
-              Published date
-              <input
-                type="date"
-                required
-                value={l.date}
-                onChange={(e) => update(i, "date", e.target.value)}
-              />
-            </label>
+            <DateField
+              title="Published date"
+              required
+              value={l.date}
+              change={(v) => update(i, "date", v)}
+            />
           )}
           <label>
             Time (optional)
@@ -328,6 +375,9 @@ export function Links({
             Post URL {i + 1}
             <input
               type="url"
+              pattern="https?://.+"
+              title="Enter a link starting with https:// or http://"
+              placeholder="https://"
               required
               value={l.url}
               onChange={(e) => update(i, "url", e.target.value)}
@@ -360,5 +410,225 @@ export function Links({
         + Add platform
       </button>
     </fieldset>
+  );
+}
+
+export function LeadPicker({
+  value,
+  change,
+  defaultMinutes = 30,
+}: {
+  value?: number;
+  change: (v: number | undefined) => void;
+  defaultMinutes?: number;
+}) {
+  const presets = new Map([
+    [0, "At the scheduled time"],
+    [15, "15 minutes before"],
+    [30, "30 minutes before"],
+    [60, "1 hour before"],
+    [1440, "1 day before"],
+    [4320, "3 days before"],
+    [10080, "1 week before"],
+  ]);
+  const [custom, setCustom] = useState(false);
+  const other = custom || (value !== undefined && !presets.has(value));
+  return (
+    <div className="leadPicker">
+      <label>
+        Reminder
+        <select
+          value={other ? "custom" : (value ?? "")}
+          onChange={(e) => {
+            const v = e.target.value;
+            setCustom(v === "custom");
+            if (v !== "custom") change(v === "" ? undefined : Number(v));
+          }}
+        >
+          <option value="">Default · {presets.get(defaultMinutes)}</option>
+          {[...presets].map(([n, label]) => (
+            <option key={n} value={n}>
+              {label}
+            </option>
+          ))}
+          <option value="custom">Custom…</option>
+        </select>
+      </label>
+      {other && (
+        <label>
+          Minutes before
+          <input
+            type="number"
+            min="0"
+            max="525600"
+            step="1"
+            value={value ?? ""}
+            onChange={(e) =>
+              change(e.target.value === "" ? undefined : e.target.valueAsNumber)
+            }
+          />
+        </label>
+      )}
+    </div>
+  );
+}
+
+export function CreativeExtras({
+  row,
+  rows,
+  files,
+  finished,
+  change,
+}: {
+  row: Row;
+  rows: Row[];
+  files: Data[];
+  finished: boolean;
+  change: (key: string, value: any) => void;
+}) {
+  const d = row.data;
+  const assets = files.filter(
+    (f) => f.record === row.id && f.mime !== "application/pdf",
+  );
+  const campaigns = rows.filter(
+    (r) =>
+      r.kind === "Campaign" &&
+      r.client === row.client &&
+      (!r.data.archived || r.id === d.campaign),
+  );
+  return (
+    <details className="extraFields">
+      <summary>More details</summary>
+      <div>
+        <label>
+          Approval
+          <select
+            value={d.approval || ""}
+            onChange={(e) => change("approval", e.target.value || undefined)}
+          >
+            <option value="">Not recorded</option>
+            {Array.from(
+              new Set(
+                [
+                  "Pending",
+                  "Approved",
+                  "Corrections",
+                  "Not required",
+                  d.approval,
+                ].filter(Boolean),
+              ),
+            ).map((v) => (
+              <option key={v}>{v}</option>
+            ))}
+          </select>
+        </label>
+        {campaigns.length > 0 && (
+          <label>
+            Campaign
+            <select
+              value={d.campaign || ""}
+              onChange={(e) => change("campaign", e.target.value || undefined)}
+            >
+              <option value="">None</option>
+              {campaigns.map((c) => (
+                <option key={c.id} value={c.id}>
+                  {c.data.name}
+                </option>
+              ))}
+            </select>
+          </label>
+        )}
+        {assets.length > 0 && (
+          <label>
+            Cover
+            <select
+              value={d.cover || ""}
+              onChange={(e) => change("cover", e.target.value || undefined)}
+            >
+              <option value="">Automatic</option>
+              {assets.map((f) => (
+                <option key={f.id} value={f.id}>
+                  {f.name}
+                </option>
+              ))}
+            </select>
+          </label>
+        )}
+        {!finished && (
+          <LeadPicker value={d.lead} change={(v) => change("lead", v)} />
+        )}
+        {Object.entries({
+          hashtags: "Hashtags",
+          contributors: "Contributors",
+          platforms: "Planned platforms",
+          description: "Internal description",
+          feedback: "Feedback",
+        }).map(([key, label]) => (
+          <label key={key}>
+            {label}
+            {["description", "feedback"].includes(key) ? (
+              <textarea
+                value={d[key] ?? ""}
+                onChange={(e) => change(key, e.target.value)}
+              />
+            ) : (
+              <input
+                value={d[key] ?? ""}
+                onChange={(e) => change(key, e.target.value)}
+              />
+            )}
+          </label>
+        ))}
+      </div>
+    </details>
+  );
+}
+export function LocalPreview({ file, known }: { file: File; known: Data[] }) {
+  const [src, setSrc] = useState("");
+  const [match, setMatch] = useState("");
+  useEffect(() => {
+    const url = URL.createObjectURL(file);
+    setSrc(url);
+    let active = true;
+    setMatch("");
+    const candidates = known.filter((f) => f.bytes === file.size);
+    if (candidates.length && file.size <= 32 * 1024 * 1024)
+      void file
+        .arrayBuffer()
+        .then((bytes) => crypto.subtle.digest("SHA-256", bytes))
+        .then((hash) => {
+          const digest = Array.from(new Uint8Array(hash), (b) =>
+            b.toString(16).padStart(2, "0"),
+          ).join("");
+          if (active)
+            setMatch(candidates.find((f) => f.digest === digest)?.name || "");
+        })
+        .catch(() => {});
+    return () => {
+      active = false;
+      URL.revokeObjectURL(url);
+    };
+  }, [file, known]);
+  return (
+    <>
+      {src &&
+        (/\.(mp4|mov|webm)$/i.test(file.name) ? (
+          <video controls preload="metadata" width="144" src={src} />
+        ) : (
+          <img
+            width="76"
+            height="64"
+            style={{ objectFit: "contain" }}
+            src={src}
+            alt={file.name}
+          />
+        ))}
+      <span>
+        {file.name}
+        {match && (
+          <small role="status">Identical file already saved as {match}</small>
+        )}
+      </span>
+    </>
   );
 }

@@ -12,7 +12,7 @@ function events(db, scope) {
     db
       .prepare("select id,data from records where kind='Workflow'")
       .all()
-      .map((w) => [w.id, JSON.parse(w.data).name]),
+      .map((w) => [w.id, JSON.parse(w.data)]),
   );
   const archivedClients = new Set(
     db
@@ -36,8 +36,14 @@ function events(db, scope) {
   for (const r of records) {
     const d = r.data;
     if (d.archived || archivedClients.has(r.client)) continue;
+    const workflow = workflows.get(d.workflow);
+    const complete = r.kind === "Content" && workflow?.category === "Complete";
+    const cancelled =
+      r.kind === "Content" && workflow?.category === "Cancelled";
+    const closed =
+      complete || cancelled || !!d.completed || published.has(r.id);
     const status =
-      workflows.get(d.workflow) ||
+      workflow?.name ||
       d.workflow ||
       d.outcome ||
       (d.completed ? "Completed" : "Open");
@@ -59,11 +65,23 @@ function events(db, scope) {
         });
     }
     emit("Created", ist(r.created));
-    emit(r.kind === "Reminder" ? "Reminder" : "Planned", d.planned, "plan", {
-      editable: true,
-      notify: true,
-      done: !!d.completed || published.has(r.id),
-    });
+    emit(
+      cancelled
+        ? "Cancelled"
+        : complete
+          ? "Completed"
+          : r.kind === "Reminder"
+            ? "Reminder"
+            : "Planned",
+      complete ? d.completed || d.planned : d.planned,
+      "plan",
+      {
+        snoozeUntil: d.snoozeUntil,
+        editable: !closed,
+        notify: !closed,
+        done: closed,
+      },
+    );
     if (r.kind === "Task") {
       let prior = false;
       for (const change of db
@@ -86,9 +104,10 @@ function events(db, scope) {
         prior = !!completed;
       }
     }
-    emit("Completed", d.completed, "completed", {
-      calendarOnly: r.kind === "Task",
-    });
+    if (r.kind !== "Content")
+      emit("Completed", d.completed, "completed", {
+        calendarOnly: r.kind === "Task",
+      });
     emit(d.outcome, d.actual, "actual");
     if (r.kind === "Note") emit("Note", d.day);
     else if (r.kind === "Festival")
@@ -124,6 +143,16 @@ function events(db, scope) {
         .prepare("select * from changes where record=? order by version")
         .all(r.id)) {
         const item = JSON.parse(c.data);
+        if (
+          item.completed !== previous.completed &&
+          (item.completed || previous.completed)
+        )
+          emit(
+            item.completed ? "Completion recorded" : "Reopened",
+            ist(c.stamp),
+            "completion" + c.version,
+            { historyOnly: true, detail: item.completed || previous.completed },
+          );
         for (const field of ["approval", "feedback"])
           if (item[field] && item[field] !== previous[field])
             emit(

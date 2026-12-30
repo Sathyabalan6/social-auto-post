@@ -21,6 +21,16 @@ export function project(
       result.push(e);
       continue;
     }
+    if (e.kind === "Content" && e.id === e.source + ":plan") {
+      const f = cover(source.id);
+      result.push({
+        ...e,
+        label: e.done && e.label === "Planned" ? "Original plan" : e.label,
+        file: f?.id,
+        mime: f?.mime,
+      });
+      continue;
+    }
     if (e.kind === "Task") {
       const { planned, checklist, completed } = source.data;
       if (
@@ -31,6 +41,10 @@ export function project(
         continue;
       result.push({
         ...e,
+        label:
+          !timeline && completed && e.label === "Planned"
+            ? "Original plan"
+            : e.label,
         status: !timeline && completed ? "Completed" : "Open",
         done: !timeline && !!completed,
         progress:
@@ -100,7 +114,7 @@ export function project(
     .filter(
       (e) =>
         history ||
-        e.label !== "Planned" ||
+        e.id !== e.source + ":plan" ||
         !groups.has([e.source, e.time.slice(0, 10), "Published"].join(":")),
     )
     .sort((a, b) => a.time.localeCompare(b.time));

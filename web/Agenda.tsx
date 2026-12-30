@@ -1,5 +1,6 @@
+import { DateField } from "./DateField";
 import { advance } from "./schedule";
-import { taskTime } from "./taskDisplay";
+import { taskTime, overdue } from "./taskDisplay";
 import React, { useState } from "react";
 import { project } from "./projection";
 import type { Row } from "./main";
@@ -16,7 +17,11 @@ export function Agenda({
   clients,
   view,
   move,
+  reschedule,
+  blocked,
+  profile,
   add,
+  creative,
 }: {
   events: Item[];
   rows: Row[];
@@ -25,12 +30,28 @@ export function Agenda({
   clients: Item[];
   view: (id: string) => void;
   move: (id: string, day: string) => void;
+  reschedule: (
+    items: { id: string; version: number }[],
+    day: string,
+  ) => Promise<boolean>;
+  blocked: boolean;
+  profile?: () => void;
   add: (day: string) => void;
+  creative: (day: string) => void;
 }) {
+  const [menu, openDay] = useState(""),
+    [compact, compactMode] = useState(false),
+    [person, setPerson] = useState(""),
+    [category, chooseCategory] = useState(""),
+    [selection, select] = useState<{ id: string; version: number }[] | null>(
+      null,
+    ),
+    [target, targetDay] = useState("");
+  const [quick, show] = useState("All");
   const [history, showHistory] = useState(false),
     [expanded, expand] = useState<string[]>([]);
   const events = project(
-    raw,
+    quick === "Completed" ? raw.filter((e) => e.kind !== "Publication") : raw,
     rows,
     files,
     timeline && history,
@@ -39,7 +60,6 @@ export function Agenda({
   const [day, date] = useState(today().slice(0, 10)),
     [mode, set] = useState("Month"),
     [type, kind] = useState(""),
-    [status, filter] = useState(""),
     [from, start] = useState(""),
     [to, end] = useState("");
   const month = day.slice(0, 7) + "-01";
@@ -52,8 +72,27 @@ export function Agenda({
   const first = mode === "Month" ? month : day;
   const filtered = events.filter(
     (e) =>
+      (!person ||
+        rows.some(
+          (r) =>
+            r.id === e.source &&
+            ["assignee", "designer", "writer", "editor", "reviewer"].some(
+              (k) => r.data[k] === person,
+            ),
+        )) &&
+      (quick === "All" ||
+        (quick === "Overdue"
+          ? overdue(e, today())
+          : quick === "Pending"
+            ? ["Task", "Content"].includes(e.kind) && e.editable && !e.done
+            : quick.startsWith("stage:")
+              ? e.status === quick.slice(6)
+              : quick === e.label)) &&
+      (!category ||
+        (category === "Content"
+          ? ["Publication", "Content"].includes(e.kind)
+          : category === e.kind)) &&
       (!type || e.type === type) &&
-      (!status || status === e.status) &&
       (!timeline ||
         ((!from || e.time >= from) && (!to || e.time.slice(0, 10) <= to))),
   );
@@ -64,8 +103,21 @@ export function Agenda({
         key={e.id}
         className="event"
         style={{ borderLeftColor: c?.data.color || "#6675ea" }}
-        onClick={() => view(e.source)}
-        draggable={!!e.editable}
+        aria-pressed={
+          selection ? selection.some((s) => s.id === e.source) : undefined
+        }
+        disabled={!!selection && (!e.editable || blocked)}
+        onClick={() => {
+          if (!selection) return view(e.source);
+          const row = rows.find((r) => r.id === e.source);
+          if (row)
+            select(
+              selection.some((s) => s.id === row.id)
+                ? selection.filter((s) => s.id !== row.id)
+                : [...selection, { id: row.id, version: row.version }],
+            );
+        }}
+        draggable={!selection && !!e.editable}
         onDragStart={(ev) =>
           ev.dataTransfer.setData("application/x-record", e.source)
         }
@@ -93,7 +145,13 @@ export function Agenda({
             .join(" · ")}
         </small>
         <br />
-        {e.label} · {e.title} {e.detail}
+        <span className="eventState" data-state={e.label}>
+          {e.label}
+        </span>{" "}
+        · {e.title} {e.detail}
+        {e.publications?.some((p: Row) => !p.data.url) && (
+          <small>Link missing</small>
+        )}{" "}
         {e.progress && <small className="taskProgress">{e.progress}</small>}
         {e.platforms && (
           <span className="platforms">
@@ -102,39 +160,17 @@ export function Agenda({
             ))}
           </span>
         )}
-        {!timeline &&
-          e.editable &&
-          (e.done ? (
-            " · Done"
-          ) : e.time < today() ? (
-            <strong> · Overdue</strong>
-          ) : (
-            ""
-          ))}
+        {!timeline && overdue(e, today()) && <strong> · Overdue</strong>}
       </button>
     );
   };
   return (
     <>
-      <section>
+      <section className="calendarToolbar">
         {timeline ? (
           <>
-            <label>
-              From
-              <input
-                type="date"
-                value={from}
-                onChange={(e) => start(e.target.value)}
-              />
-            </label>
-            <label>
-              Through
-              <input
-                type="date"
-                value={to}
-                onChange={(e) => end(e.target.value)}
-              />
-            </label>
+            <DateField title="From" value={from} change={start} />
+            <DateField title="Through" value={to} change={end} />
           </>
         ) : (
           <>
@@ -158,12 +194,7 @@ export function Agenda({
             >
               Previous
             </button>
-            <input
-              type="date"
-              aria-label="Start date"
-              value={day}
-              onChange={(e) => e.target.value && date(e.target.value)}
-            />
+            <DateField title="Start date" compact value={day} change={date} />
             <button
               onClick={() =>
                 date(
@@ -176,33 +207,165 @@ export function Agenda({
               Next
             </button>
             <button onClick={() => date(today().slice(0, 10))}>Today</button>
+            <button
+              onClick={() => {
+                set("Month");
+                date(advance(today().slice(0, 7) + "-01", "Monthly", -1));
+              }}
+            >
+              Last month
+            </button>
+            <button
+              onClick={() => {
+                set("Month");
+                date(today().slice(0, 7) + "-01");
+              }}
+            >
+              This month
+            </button>
+            <button
+              aria-pressed={compact}
+              onClick={() => compactMode(!compact)}
+            >
+              {compact ? "Show previews" : "Compact"}
+            </button>
           </>
         )}
-        {["type", "status"].map((k) => (
+        <select
+          aria-label="Work filter"
+          value={quick}
+          onChange={(e) => show(e.target.value)}
+        >
+          {[
+            "All",
+            "Completed",
+            "Pending",
+            "Overdue",
+            "Published",
+            "Cancelled",
+          ].map((x) => (
+            <option key={x}>{x}</option>
+          ))}
+          <optgroup label="Workflow and outcomes">
+            {Array.from(new Set(events.map((e) => e.status)))
+              .filter(
+                (s) =>
+                  s && !["Completed", "Published", "Cancelled"].includes(s),
+              )
+              .map((s) => (
+                <option key={s} value={"stage:" + s}>
+                  {s}
+                </option>
+              ))}
+          </optgroup>
+        </select>
+        {rows.some((r) => r.kind === "Member") && (
           <select
-            key={k}
-            aria-label={k}
-            value={k === "type" ? type : status}
-            onChange={(e) => (k === "type" ? kind : filter)(e.target.value)}
+            aria-label="Team member"
+            value={person}
+            onChange={(e) => setPerson(e.target.value)}
           >
-            <option value="">All {k}</option>
-            {Array.from(new Set(events.map((e) => e[k]))).map((x) => (
-              <option key={x}>{x}</option>
-            ))}
+            <option value="">All members</option>
+            {rows
+              .filter((r) => r.kind === "Member")
+              .map((r) => (
+                <option key={r.id} value={r.id}>
+                  {r.data.name}
+                  {r.data.archived ? " (archived)" : ""}
+                </option>
+              ))}
           </select>
-        ))}
+        )}
+        <select
+          aria-label="Category"
+          value={category}
+          onChange={(e) => chooseCategory(e.target.value)}
+        >
+          <option value="">All categories</option>
+          {Object.entries({
+            Content: "Creatives",
+            Task: "Tasks",
+            Billing: "Payments due",
+            Payment: "Receipts",
+            Reminder: "Reminders",
+            Campaign: "Campaigns",
+            Festival: "Festivals",
+            Contract: "Contracts",
+            Target: "Targets",
+            Note: "Notes",
+          }).map(([k, v]) => (
+            <option key={k} value={k}>
+              {v}
+            </option>
+          ))}
+        </select>
+        <select
+          aria-label="type"
+          value={type}
+          onChange={(e) => kind(e.target.value)}
+        >
+          <option value="">All types</option>
+          {Array.from(new Set(events.map((e) => e.type))).map((s) => (
+            <option key={s}>{s}</option>
+          ))}
+        </select>
+        {profile && <button onClick={profile}>Client colour</button>}
+        {!timeline && (
+          <button
+            disabled={blocked && !selection}
+            onClick={() => {
+              select(selection ? null : []);
+              targetDay("");
+              openDay("");
+            }}
+          >
+            {selection ? "Cancel selection" : "Reschedule several"}
+          </button>
+        )}
       </section>
-      {timeline && (
-        <label>
-          <input
-            type="checkbox"
-            checked={history}
-            onChange={(e) => showHistory(e.target.checked)}
-          />{" "}
-          Show technical history (creation and uploads)
-        </label>
+      {selection && (
+        <section className="batchBar">
+          <span>{selection.length} selected · Times stay the same</span>
+          <DateField title="Move to" value={target} change={targetDay} />
+          <button
+            className="primary"
+            disabled={blocked || !selection.length || !target}
+            onClick={async () => {
+              if (
+                confirm(
+                  "Move " + selection.length + " items to " + target + "?",
+                ) &&
+                (await reschedule(selection, target))
+              )
+                select(null);
+            }}
+          >
+            Move selected
+          </button>
+          <small>
+            {selection
+              .map((s) => rows.find((r) => r.id === s.id)?.data.name)
+              .join(" · ")}
+          </small>
+        </section>
       )}
-      <p>India time · Select a card for details</p>
+      {timeline && (
+        <details>
+          <summary>Advanced</summary>
+          <label>
+            <input
+              type="checkbox"
+              checked={history}
+              onChange={(e) => showHistory(e.target.checked)}
+            />{" "}
+            Show technical history (creation and uploads)
+          </label>
+        </details>
+      )}
+      <p>
+        India time · Select a card for details
+        {!timeline && " · Select a date to add work"}
+      </p>
       {!timeline && mode !== "Day" && (
         <div className="weekday">
           {Array.from({ length: 7 }, (_, i) => (
@@ -226,7 +389,7 @@ export function Agenda({
       {timeline ? (
         filtered.reverse().map(event)
       ) : (
-        <div className={"days " + mode}>
+        <div className={"days " + mode + (compact ? " compactDays" : "")}>
           {Array.from({ length: count }, (_, i) => shift(first, i)).map(
             (date, i) => (
               <div
@@ -242,7 +405,12 @@ export function Agenda({
                   move(e.dataTransfer.getData("application/x-record"), date);
                 }}
               >
-                <button onClick={() => add(date)}>
+                <button
+                  title={"Add work on " + date}
+                  aria-expanded={menu === date}
+                  disabled={!!selection}
+                  onClick={() => openDay(menu === date ? "" : date)}
+                >
                   {new Date(date).toLocaleDateString("en-IN", {
                     weekday: "short",
                     day: "numeric",
@@ -250,6 +418,27 @@ export function Agenda({
                   })}{" "}
                   +
                 </button>
+                {menu === date && (
+                  <div className="dayChoices">
+                    <button
+                      onClick={() => {
+                        openDay("");
+                        add(date);
+                      }}
+                    >
+                      Add task
+                    </button>
+                    <button
+                      aria-label={"Add creative on " + date}
+                      onClick={() => {
+                        openDay("");
+                        creative(date);
+                      }}
+                    >
+                      Add creative
+                    </button>
+                  </div>
+                )}{" "}
                 {(() => {
                   const cards = filtered.filter((e) => e.time.startsWith(date));
                   const compact = mode === "Month" && cards.length > 3,

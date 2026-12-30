@@ -24,11 +24,19 @@ test(
     await page.goto(base + "/#" + client + "/Task");
     await click("+ New task");
     const form = page.locator("dialog[open]");
-    assert.equal(await form.locator("select").count(), 1);
+    assert.equal(await form.locator('[data-field="type"]').count(), 0);
+    const lead = form.getByRole("combobox", { name: "Reminder", exact: true });
+    assert.equal(await lead.inputValue(), "");
+    await lead.selectOption("60");
     await form.getByLabel("Name", { exact: true }).fill("Next video shoot");
     await form.getByLabel("Planned", { exact: true }).fill("2026-12-25T09:00");
     await click("Save");
     await page.getByText("Next video shoot", { exact: true }).waitFor();
+    assert.equal(
+      (await call("records")).find((r) => r.data.name === "Next video shoot")
+        .data.lead,
+      60,
+    );
     await click("+ New task");
     await form.getByLabel("Name", { exact: true }).fill("Shoot checklist");
     await click("Checklist");

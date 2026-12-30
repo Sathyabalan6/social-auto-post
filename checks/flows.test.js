@@ -104,6 +104,7 @@ test(
     await plan.click();
     await click("Close");
     await page.locator(".days>div").nth(4).getByRole("button").first().click();
+    await click("Add task");
     await page.getByRole("heading", { name: "New task" }).waitFor();
     await click("Cancel");
     await page.getByLabel("Calendar view").selectOption("Week");
@@ -114,7 +115,7 @@ test(
     await page.keyboard.type("Review");
     await click("Note · Review");
     await click("Close");
-    await click("Tasks & notes");
+    await click("Tasks");
     await click("Notes");
     await page.getByText("<script>bad()</script>").waitFor();
     const document = await require("pdf-lib").PDFDocument.create();
@@ -133,11 +134,12 @@ test(
     );
     await page.locator(".drop").dispatchEvent("drop", { dataTransfer });
     await page.getByText("brief.pdf").waitFor();
-    await click("Media");
+    await click("Creatives");
+    await click("Files");
     await page.locator("main select").last().selectOption("application");
     await page.getByText("brief.pdf").waitFor();
     await click("Settings");
-    await click("Import");
+    await click("Advanced");
     for (const ext of ["csv", "xlsx"]) {
       const table = [
         ["client", "content", "platform", "day", "provenance", "views"],

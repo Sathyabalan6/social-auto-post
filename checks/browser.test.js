@@ -61,7 +61,7 @@ test("desktop and mobile client flow", { timeout: 90000 }, async (t) => {
       },
       client,
     );
-  await click("Analytics");
+  await page.getByLabel("More client pages").selectOption("Analytics");
   await page.locator(".report").waitFor();
   assert.ok(
     !(await page.locator(".report").innerText()).includes(
@@ -73,6 +73,7 @@ test("desktop and mobile client flow", { timeout: 90000 }, async (t) => {
     (await require("pdf-lib").PDFDocument.load(pdf)).getPageCount() > 1,
   );
   await click("Overview");
+  await page.getByLabel("More client pages").selectOption("ClientSettings");
   await page.evaluate(() => navigator.serviceWorker.ready.then(() => true));
   await page.context().setOffline(true);
   await click("Edit profile");

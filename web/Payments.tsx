@@ -1,3 +1,4 @@
+import { DateField } from "./DateField";
 import React, { useRef, useState } from "react";
 import { today } from "./Agenda";
 import type { Row, Data } from "./main";
@@ -71,6 +72,12 @@ export function Account({ rows, client }: { rows: Row[]; client: string }) {
   const todayKey = today().slice(0, 10);
   const next = dues.find((b) => b.data.due >= todayKey);
   const late = dues.filter((b) => b.data.due < todayKey);
+  const lateTotals = new Map<string, number>();
+  for (const b of late)
+    lateTotals.set(
+      b.data.currency,
+      (lateTotals.get(b.data.currency) || 0) + b.balance,
+    );
   return (
     <>
       <h2>Payments</h2>
@@ -89,7 +96,13 @@ export function Account({ rows, client }: { rows: Row[]; client: string }) {
           </strong>
           <small className={late.length ? "lateDue" : ""}>
             {late.length
-              ? late.length + " overdue · since " + date(late[0].data.due)
+              ? late.length +
+                " overdue · " +
+                Array.from(lateTotals, ([code, v]) => money(v, code)).join(
+                  " + ",
+                ) +
+                " · since " +
+                date(late[0].data.due)
               : dues.length
                 ? "Includes upcoming payments"
                 : "All clear"}
@@ -236,7 +249,18 @@ export function Payments({
   const [month, setMonth] = useState("");
   const [copyStatus, copied] = useState("");
   const { receipts: allReceipts, dues } = ledger(rows, scope);
-  const receipts = allReceipts.filter((p) => p.data.day.startsWith(month));
+  const [year, chooseYear] = useState("");
+  const receipts = allReceipts.filter((p) =>
+    p.data.day.startsWith(month || year),
+  );
+  const settled = rows.filter(
+    (r) =>
+      r.kind === "Billing" &&
+      !r.data.archived &&
+      (!scope || r.client === scope) &&
+      !dues.some((b) => b.id === r.id) &&
+      allReceipts.some((p) => p.data.bill === r.id),
+  );
   const client = (id: string | null) =>
     rows.find((c) => c.id === id)?.data.name;
   const totals = new Map<string, number>();
@@ -264,13 +288,30 @@ export function Payments({
       <div className="columns">
         <div>
           <article>
-            <small>Total received · {month || "All time"}</small>
+            <small>Total received · {month || year || "All time"}</small>
             <h2>
               {Array.from(totals, ([code, v]) => money(v, code)).join(" · ") ||
                 "₹0"}
             </h2>
             <section>
               <h3>Payment history</h3>
+              <select
+                aria-label="Payment year"
+                value={year}
+                onChange={(e) => {
+                  chooseYear(e.target.value);
+                  setMonth("");
+                }}
+              >
+                <option value="">All years</option>
+                {Array.from(
+                  new Set(
+                    allReceipts.map((p) => String(p.data.day).slice(0, 4)),
+                  ),
+                ).map((y) => (
+                  <option key={y}>{y}</option>
+                ))}
+              </select>
               <select
                 aria-label="Payment month"
                 value={month}
@@ -279,7 +320,9 @@ export function Payments({
                 <option value="">All months</option>
                 {Array.from(
                   new Set(
-                    allReceipts.map((p) => String(p.data.day).slice(0, 7)),
+                    allReceipts
+                      .filter((p) => p.data.day.startsWith(year))
+                      .map((p) => String(p.data.day).slice(0, 7)),
                   ),
                 ).map((m) => (
                   <option key={m}>{m}</option>
@@ -341,6 +384,15 @@ export function Payments({
         </div>
         <article>
           <h2>Next payments</h2>
+          <details>
+            <summary>Settled balances · {settled.length}</summary>
+            {settled.map((b) => (
+              <p key={b.id}>
+                {client(b.client)} · {b.data.name} ·{" "}
+                {money(b.data.amount, b.data.currency)}
+              </p>
+            ))}
+          </details>
           {!dues.length && <p>No upcoming payments scheduled.</p>}
           {dues.map((b) => (
             <div className="due" key={b.id}>
@@ -615,16 +667,15 @@ export function PaymentForm({ row, rows, cancel, submit, error }: FormProps) {
           </select>
         </label>
       )}
-      <label>
-        {received ? "Date received" : "Next payment date"}
-        <input
-          type="date"
+      <div>
+        <DateField
+          title={received ? "Date received" : "Next payment date"}
           name="day"
           value={day}
-          onChange={(e) => when(e.target.value)}
+          change={when}
         />
         {label("day")}
-      </label>
+      </div>
       {received && (
         <label>
           Payment method
@@ -642,6 +693,34 @@ export function PaymentForm({ row, rows, cancel, submit, error }: FormProps) {
           </select>
           {label("method")}
         </label>
+      )}
+      {linked && (
+        <section>
+          <button
+            type="button"
+            onClick={() => value(String(linked.balance / 100))}
+          >
+            Full balance
+          </button>
+          <button
+            type="button"
+            onClick={(e) => {
+              value("");
+              e.currentTarget.form
+                ?.querySelector<HTMLInputElement>('input[name="amount"]')
+                ?.focus();
+            }}
+          >
+            Partial payment
+          </button>
+          <small>
+            Remaining after payment ·{" "}
+            {money(
+              Math.max(0, linked.balance - (parseAmount(amount) || 0)),
+              currency,
+            )}
+          </small>
+        </section>
       )}
       <label>
         Amount ({units})
@@ -728,16 +807,15 @@ export function PaymentForm({ row, rows, cancel, submit, error }: FormProps) {
       {also && (
         <fieldset>
           <legend>Next payment</legend>
-          <label>
-            Next payment date
-            <input
-              type="date"
+          <div>
+            <DateField
+              title="Next payment date"
               name="nextDay"
               value={nextDay}
-              onChange={(e) => due(e.target.value)}
+              change={due}
             />
             {label("nextDay")}
-          </label>
+          </div>
           <label>
             Next amount ({units})
             <input
@@ -761,9 +839,10 @@ export function PaymentForm({ row, rows, cancel, submit, error }: FormProps) {
         </fieldset>
       )}
       {received && (
-        <>
+        <details open={!!proof || !!errors.proof || undefined}>
+          <summary>Payment proof (optional)</summary>
           <label>
-            Payment proof (optional)
+            Attach file
             <input
               ref={proofInput}
               name="proof"
@@ -788,7 +867,7 @@ export function PaymentForm({ row, rows, cancel, submit, error }: FormProps) {
               Clear file
             </button>
           )}
-        </>
+        </details>
       )}
       {error && <p role="alert">{error}</p>}
       <section>

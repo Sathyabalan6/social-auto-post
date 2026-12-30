@@ -30,11 +30,42 @@ export function compareTasks(a: Row, b: Row) {
   );
 }
 
+export function creativeState(rows: Row[]) {
+  const stages = new Map(
+    rows
+      .filter((r) => r.kind === "Workflow")
+      .map((r) => [r.id, r.data.category]),
+  );
+  const published = new Set(
+    rows
+      .filter(
+        (r) =>
+          r.kind === "Publication" &&
+          !r.data.archived &&
+          r.data.outcome === "Published",
+      )
+      .map((r) => r.data.content),
+  );
+  const complete = new Set<string>(),
+    cancelled = new Set<string>();
+  for (const r of rows)
+    if (r.kind === "Content") {
+      const stage = stages.get(r.data.workflow);
+      if (stage === "Complete") complete.add(r.id);
+      if (stage === "Cancelled") cancelled.add(r.id);
+    }
+  const closed = (r: Row) =>
+    !!r.data.completed ||
+    complete.has(r.id) ||
+    cancelled.has(r.id) ||
+    published.has(r.id);
+  return { complete, cancelled, published, closed };
+}
 export function overdue(e: Record<string, any>, now: string) {
   return (
     e.notify &&
     !e.done &&
-    e.kind !== "Reminder" &&
+    ["Content", "Task", "Billing", "Target", "Contract"].includes(e.kind) &&
     e.time < now.slice(0, e.time.length === 10 ? 10 : 16)
   );
 }

@@ -199,3 +199,28 @@ Status: **in progress**. This is the master backlog and definition of done, not 
 
 ## Windows launcher
 - [x] Start on demand, reuse a running instance and reject an unrelated service. Windows Node 24 passed node --test checks/launch.test.js with a temporary loopback fixture. Desktop shortcut target verified and SocialPulse.cmd exited successfully with the existing app running.
+
+- [x] Add Creative regression — npm run build and node --test checks/workspace.test.js passed (1/1). Chrome checked defaults, 375px field overflow, attachment selection/removal and duplicate link correction.
+- [x] Complete workflow clears overdue creative alerts. node --test checks/events.test.js (2/2), npm run build and node --test checks/workspace.test.js (1/1) passed.
+- [x] Shared date picker. npm run build and npm test passed 29/29. Chrome at 375px checked leap day, time preservation, Escape, Clear and layout.
+- [x] Already done default, Plan work and Mark complete. npm run build and node --test checks/events.test.js checks/workspace.test.js passed 4/4, including stale calendar data after reload.
+
+### Workflow and overdue regression checks
+- [x] Open work, cancelled stages, approval queues, future publication rejection, dated completion history, scoped and master reports. Synthetic cases in checks/events.test.js passed.
+- [x] Chrome verified reminder and festival overdue exclusions, calendar date-only entry, filtering, existing creative upload failure and retry with one saved file and record. Evidence in checks/workspace.test.js.
+- [x] npm run build and npm run lint passed. node --test --test-concurrency=3 checks/*.test.js passed 32/32, no skips. No live integrations tested.
+
+### Unified Creatives workspace
+- [x] Gallery, List and Files views, simplified entry, date and status selection, and client settings. Chrome smoke coverage in checks/workspace.test.js, checks/flows.test.js, checks/browser.test.js and checks/social.test.js. Synthetic desktop and 375px form previews reviewed.
+- [x] Caption-only edit preserves hidden values and original file bytes. Publication archive and restore retains the link. Reminder preset persists on tasks. Verified by checks/workspace.test.js and checks/tasks.test.js.
+- [x] npm run build, npm run lint and node --test --test-concurrency=3 checks/*.test.js passed (33/33, no skips). No live data migration or external writes.
+
+### Daily workflow review, phases 1 through 7
+- [x] Synthetic regression suite covering completion and overdue states, repeated creative entry, navigation, dashboard filters, calendar changes, payments, reporting and offline reload. `node --test --test-concurrency=3 checks/*.test.js` passed 39/39.
+- [x] Checked 18 synthetic routes at 375px for document overflow and browser errors. After hiding the missing media shortcut offline, `npm run build`, `npm run lint` and `node --test checks/daily.test.js` passed (4/4).
+- [ ] Live operator verification of historical entries and external calendar integration remains outside these synthetic checks.
+
+### Manager-controlled team workspace
+- [x] Synthetic Chrome test in checks/daily.test.js creates a member, creates a follow-up task with an assignment and selects a calendar member. The invalid member check rejects a client ID.
+- [x] Synthetic API test in checks/daily.test.js verifies rollback of a repeated item, bulk assignment, completion, revision preservation and access to earlier saved versions.
+- [ ] Verify live operator workflow after deployment. Google writes and client media remain outside test scope.
