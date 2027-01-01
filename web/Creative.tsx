@@ -281,11 +281,14 @@ export type Entry = {
 export function entry(platform = ""): Entry {
   return { id: crypto.randomUUID(), platform, date: "", time: "", url: "" };
 }
+import { FieldHint, type Issues } from "./CreativeValidation";
 export function Links({
+  issues,
   workDay,
   links,
   set,
 }: {
+  issues: Issues;
   workDay?: string;
   links: Entry[];
   set: (a: Entry[]) => void;
@@ -351,25 +354,32 @@ export function Links({
               maxLength={180}
               pattern={".*\\S.*"}
               placeholder="Choose or enter a platform"
+              aria-label={"Platform " + (i + 1)}
               value={l.platform}
               onChange={(e) => update(i, "platform", e.target.value)}
             />
+            <FieldHint issues={issues} field={l.id + "platform"} />
           </label>
-          {(!i || !same) && (
-            <DateField
-              title="Published date"
-              required
-              value={l.date}
-              change={(v) => update(i, "date", v)}
-            />
+          {(!i || !same || !!issues[l.id + "date"]) && (
+            <div>
+              <DateField
+                title="Published date"
+                required
+                value={l.date}
+                change={(v) => update(i, "date", v)}
+              />
+              <FieldHint issues={issues} field={l.id + "date"} />
+            </div>
           )}
           <label>
             Time (optional)
             <input
               type="time"
+              aria-label={"Time (optional) " + (i + 1)}
               value={l.time}
               onChange={(e) => update(i, "time", e.target.value)}
             />
+            <FieldHint issues={issues} field={l.id + "time"} />
           </label>
           <label>
             Post URL {i + 1}
@@ -379,9 +389,11 @@ export function Links({
               title="Enter a link starting with https:// or http://"
               placeholder="https://"
               required
+              aria-label={"Post URL " + (i + 1)}
               value={l.url}
               onChange={(e) => update(i, "url", e.target.value)}
             />
+            <FieldHint issues={issues} field={l.id + "url"} />
           </label>
           <button
             type="button"

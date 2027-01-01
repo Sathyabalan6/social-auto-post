@@ -23,6 +23,10 @@ function createApp(root, calendar) {
       next();
     },
   );
+  app.use((req, res, next) => {
+    res.set("X-SocialPulse-API", "2");
+    next();
+  });
   app.get("/healthz", (_, res) => res.json({ ok: true }));
   require("./api")(app, root, calendar);
   app.get("/calendar-return", (_, res) =>

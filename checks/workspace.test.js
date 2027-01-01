@@ -4,6 +4,9 @@ test(
   "client bookmarks, distinct reels and grouping by local day",
   { timeout: 120000 },
   async (t) => {
+    // The fixtures span two publication days in the same reporting month.
+    const now = new Date("2026-12-28T09:00:00Z");
+    t.mock.timers.enable({ apis: ["Date"], now });
     const { base, save, db } = await require("./helper")(t);
     const a = (await save("Client", { name: "Atlas" })).id;
     const b = (await save("Client", { name: "Birch" })).id;
@@ -50,6 +53,7 @@ test(
     const page = await browser.newPage({
       viewport: { width: 1366, height: 880 },
     });
+    await page.clock.setFixedTime(now);
     page.setDefaultTimeout(15000);
     const nav = (name) =>
       page.locator("aside").getByRole("button", { name, exact: true }).click();
@@ -76,6 +80,7 @@ test(
     assert.equal(await triple.locator(".platforms span").count(), 3);
     assert.equal(await cards.count(), 3);
     assert.equal(await cards.filter({ hasText: "Threads" }).count(), 1);
+    await page.getByRole("button", { name: "Filters", exact: true }).click();
     await page.getByLabel("type", { exact: true }).selectOption("Reel");
     assert.equal(await cards.count(), 3);
     await page.screenshot({ path: "test-results/phase8-month.png" });
@@ -217,6 +222,7 @@ test(
     assert.ok(await page.getByText("New reel", { exact: true }).isVisible());
     await nav("Dashboard");
     await page.getByRole("heading", { name: "Dashboard" }).waitFor();
+    await page.getByText("More insights").click();
     assert.match(
       await page.locator(".numbers").innerText(),
       /Delivered this month\s*4\s*Platform posts this month\s*9/,
@@ -356,6 +362,7 @@ test("calendar shortcuts, date-only completion and retry on a saved creative", a
   await form.getByText("Save", { exact: true }).click();
   const card = page.locator(".event").filter({ hasText: "Artwork" });
   await card.waitFor();
+  await page.getByRole("button", { name: "Filters", exact: true }).click();
   await page.getByLabel("Work filter").selectOption("Overdue");
   assert.equal(await card.count(), 0);
   await page.getByLabel("Work filter").selectOption("Completed");

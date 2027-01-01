@@ -80,9 +80,7 @@ export function Home({
                   {e.title}
                   <small>
                     {e.client ? owned(e.client) : "Personal"} · {e.label} ·{" "}
-                    {e.kind === "Task"
-                      ? taskTime(e.time)
-                      : e.time.replace("T", " ")}
+                    {taskTime(e.time)}
                   </small>
                 </span>
               </button>
@@ -160,19 +158,25 @@ export function Home({
     Object.entries(summary.outstanding || {})
       .map(([code, v]) => money(Number(v), code))
       .join(" · ") || "—";
+  const todayItems = due.filter(
+    (e) => e.time.startsWith(date) && !overdue(e, now),
+  );
+  const [expanded, expand] = React.useState(false);
   const matches: Data[] =
-    groups[selected] ??
-    (selected === "Completed this month"
-      ? production
-      : selected === "Completed without publication"
-        ? unpublished
-        : selected === "Overdue"
-          ? late
-          : selected === "Awaiting approval"
-            ? pending
-            : selected === "Delivered this month"
-              ? deliveries
-              : posts);
+    selected === "Today"
+      ? todayItems
+      : (groups[selected] ??
+        (selected === "Completed this month"
+          ? production
+          : selected === "Completed without publication"
+            ? unpublished
+            : selected === "Overdue"
+              ? late
+              : selected === "Awaiting approval"
+                ? pending
+                : selected === "Delivered this month"
+                  ? deliveries
+                  : posts));
   return (
     <div className="workspace">
       <section>
@@ -195,12 +199,21 @@ export function Home({
       </section>
       <div className="numbers">
         {[
-          [production.length, "Completed this month", "Content"],
-          [unpublished.length, "Completed without publication", "Content"],
-          [deliveries.length, "Delivered this month", "Analytics"],
-          [posts.length, "Platform posts this month", "Analytics"],
-          [pending.length, "Awaiting approval", "Content"],
+          [todayItems.length, "Today", "Calendar"],
           [late.length, "Overdue", "Calendar"],
+          [pending.length, "Awaiting approval", "Content"],
+          [production.length, "Completed this month", "Content"],
+          ...(expanded
+            ? [
+                [
+                  unpublished.length,
+                  "Completed without publication",
+                  "Content",
+                ],
+                [deliveries.length, "Delivered this month", "Analytics"],
+                [posts.length, "Platform posts this month", "Analytics"],
+              ]
+            : []),
         ].map(([n, l, p]) => (
           <button
             key={l}
@@ -212,7 +225,14 @@ export function Home({
           </button>
         ))}
       </div>
-      <section className="dailyTools">
+      <button
+        className="moreSummary"
+        aria-expanded={expanded}
+        onClick={() => expand(!expanded)}
+      >
+        {expanded ? "Fewer insights" : "More insights"}
+      </button>
+      <section className="dailyTools" hidden={!expanded}>
         <button onClick={() => go("Billing", "")}>
           Outstanding · {balances}
         </button>
@@ -265,7 +285,7 @@ export function Home({
           {!matches.length && <p>Nothing here yet.</p>}
         </article>
       )}
-      <div className="columns">
+      <div className="columns dailyColumns">
         <div>
           <article>
             <section>

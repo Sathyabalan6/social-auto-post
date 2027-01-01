@@ -174,10 +174,13 @@ module.exports = function (app, root = home, calendar) {
     const { items, commit } = req.body;
     if (!Array.isArray(items) || items.length > 500 || !items.length)
       fail("Provide 1–500 records");
-    const errors = [];
+    const errors = [],
+      failedCreatives = new Set();
     db.exec("BEGIN IMMEDIATE");
     try {
       items.forEach((r, i) => {
+        if (r?.kind === "Publication" && failedCreatives.has(r.data?.content))
+          return;
         try {
           if (
             r.version !== 0 ||
@@ -186,6 +189,7 @@ module.exports = function (app, root = home, calendar) {
             fail("Existing record");
           save(db, r);
         } catch (e) {
+          if (r?.kind === "Content" && r.id) failedCreatives.add(r.id);
           errors.push({
             row: i + 1,
             message: e.public

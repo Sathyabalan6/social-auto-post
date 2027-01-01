@@ -313,6 +313,37 @@ function save(db, input) {
   if (!parsed.success) {
     const issue = parsed.error.issues[0];
     const field = String(issue.path[0] || "");
+    if (kind === "Content" || kind === "Publication") {
+      if (issue.code === "unrecognized_keys")
+        fail(
+          "Unsupported " +
+            (kind === "Content" ? "creative" : "post") +
+            " fields (" +
+            issue.keys.filter((k) => /^[a-zA-Z_]{1,40}$/.test(k)).join(", ") +
+            "). Check that the app and local server are running the same version.",
+        );
+      const help = {
+        name: "Enter a name of 1 to 180 characters.",
+        type: "Choose or enter a creative type of 1 to 180 characters.",
+        workflow: "Choose a status.",
+        completed: "Choose a valid work date and optional time.",
+        planned: "Choose a valid planned date and time.",
+        caption: "Shorten the caption to 30,000 characters.",
+        actual: "Choose a published date and optional time.",
+        platform: "Enter a platform of 1 to 180 characters.",
+        url: "Enter a complete post URL starting with https:// or http://.",
+        content: "Select the creative for this post.",
+        lead: "Enter reminder minutes between 0 and 525600.",
+        revisions: "Check the revision date and note.",
+      };
+      fail(
+        help[field] ||
+          "Check " +
+            (field || "the selected values") +
+            " in " +
+            (kind === "Content" ? "creative details." : "the post."),
+      );
+    }
     if (kind === "Target")
       fail(
         "Check the target " +
@@ -419,7 +450,7 @@ function save(db, input) {
     data.planned &&
     !z.iso.datetime({ local: true }).safeParse(data.planned).success
   )
-    fail("Invalid date");
+    fail("Choose a valid planned date and time.");
   if (
     data.campaign &&
     (get(db, data.campaign)?.kind !== "Campaign" ||
@@ -484,7 +515,9 @@ function save(db, input) {
       );
     const content = get(db, data.content);
     if (content?.kind !== "Content" || content.client !== client)
-      fail("Invalid creative");
+      fail(
+        "Select a saved creative for this client before adding a publication.",
+      );
   }
   if (
     kind === "Metric" &&

@@ -6,6 +6,7 @@ const root = path.resolve(__dirname, "..");
 const url = "http://127.0.0.1:3210";
 
 async function ready(base) {
+  let incompatible = false;
   const options = () => ({
     redirect: "error",
     signal: AbortSignal.timeout(2000),
@@ -14,12 +15,18 @@ async function ready(base) {
     const res = await fetch(base + "/healthz", options());
     if (res.ok && (await res.json()).ok === true) {
       const index = await fetch(base + "/", options());
-      if (index.ok && (await index.text()).includes("<title>SocialPulse"))
-        return true;
+      if (index.ok && (await index.text()).includes("<title>SocialPulse")) {
+        if (res.headers.get("X-SocialPulse-API") === "2") return true;
+        incompatible = true;
+      }
     }
   } catch (error) {
     if (error.cause?.code === "ECONNREFUSED") return false;
   }
+  if (incompatible)
+    throw Error(
+      "An older SocialPulse server is running. Keep any unsaved forms open and copy their contents before restarting the local server. Reopen SocialPulse after restarting. No process was stopped.",
+    );
   throw Error(
     "Cannot verify SocialPulse at " +
       base +

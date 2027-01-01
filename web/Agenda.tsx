@@ -58,18 +58,21 @@ export function Agenda({
     timeline,
   ).filter((e) => timeline || !e.detail || e.kind !== "Content");
   const [day, date] = useState(today().slice(0, 10)),
-    [mode, set] = useState("Month"),
+    [mode, set] = useState(() =>
+      matchMedia("(max-width:760px)").matches ? "List" : "Month",
+    ),
+    [filters, toggleFilters] = useState(false),
     [type, kind] = useState(""),
     [from, start] = useState(""),
     [to, end] = useState("");
   const month = day.slice(0, 7) + "-01";
   const count =
-    mode === "Month"
+    mode === "Month" || mode === "List"
       ? new Date(Date.UTC(+day.slice(0, 4), +day.slice(5, 7), 0)).getUTCDate()
       : mode === "Week"
         ? 7
         : 1;
-  const first = mode === "Month" ? month : day;
+  const first = mode === "Month" || mode === "List" ? month : day;
   const filtered = events.filter(
     (e) =>
       (!person ||
@@ -146,6 +149,7 @@ export function Agenda({
         </small>
         <br />
         <span className="eventState" data-state={e.label}>
+          {e.label === "Completed" && <span aria-hidden="true">✓ </span>}
           {e.label}
         </span>{" "}
         · {e.title} {e.detail}
@@ -179,34 +183,69 @@ export function Agenda({
               aria-label="Calendar view"
               onChange={(e) => set(e.target.value)}
             >
-              {["Day", "Week", "Month"].map((m) => (
+              {["Day", "Week", "Month", "List"].map((m) => (
                 <option key={m}>{m}</option>
               ))}
             </select>
             <button
+              className="calArrow"
               onClick={() =>
                 date(
-                  mode === "Month"
+                  mode === "Month" || mode === "List"
                     ? advance(day, "Monthly", -1)
                     : shift(first, -count),
                 )
               }
             >
-              Previous
+              <span className="sr">Previous</span>
+              <span aria-hidden="true">‹</span>
             </button>
-            <DateField title="Start date" compact value={day} change={date} />
+            <div className="jumpDate">
+              <strong>
+                {new Date(day).toLocaleDateString("en-IN", {
+                  month: "long",
+                  year: "numeric",
+                  timeZone: "UTC",
+                })}
+              </strong>
+              <DateField title="Start date" compact value={day} change={date} />
+            </div>
             <button
+              className="calArrow"
               onClick={() =>
                 date(
-                  mode === "Month"
+                  mode === "Month" || mode === "List"
                     ? advance(day, "Monthly", 1)
                     : shift(first, count),
                 )
               }
             >
-              Next
+              <span className="sr">Next</span>
+              <span aria-hidden="true">›</span>
             </button>
             <button onClick={() => date(today().slice(0, 10))}>Today</button>
+          </>
+        )}
+        <button
+          className="filterToggle"
+          aria-expanded={filters}
+          onClick={() => toggleFilters(!filters)}
+        >
+          Filters
+          {[person, category, type, quick === "All" ? "" : quick].filter(
+            Boolean,
+          ).length
+            ? " · " +
+              [person, category, type, quick === "All" ? "" : quick].filter(
+                Boolean,
+              ).length
+            : ""}
+        </button>
+      </section>
+      <section className="calendarFilters" hidden={!filters}>
+        {!timeline && (
+          <>
+            {" "}
             <button
               onClick={() => {
                 set("Month");
@@ -322,6 +361,16 @@ export function Agenda({
             {selection ? "Cancel selection" : "Reschedule several"}
           </button>
         )}
+        <button
+          onClick={() => {
+            kind("");
+            chooseCategory("");
+            setPerson("");
+            show("All");
+          }}
+        >
+          Reset filters
+        </button>
       </section>
       {selection && (
         <section className="batchBar">
@@ -362,11 +411,10 @@ export function Agenda({
           </label>
         </details>
       )}
-      <p>
-        India time · Select a card for details
-        {!timeline && " · Select a date to add work"}
-      </p>
-      {!timeline && mode !== "Day" && (
+      <small className="calHint">
+        India time{!timeline && " · Select a date to add work"}
+      </small>
+      {!timeline && mode !== "Day" && mode !== "List" && (
         <div className="weekday">
           {Array.from({ length: 7 }, (_, i) => (
             <small key={i}>
@@ -390,10 +438,18 @@ export function Agenda({
         filtered.reverse().map(event)
       ) : (
         <div className={"days " + mode + (compact ? " compactDays" : "")}>
-          {Array.from({ length: count }, (_, i) => shift(first, i)).map(
-            (date, i) => (
+          {Array.from({ length: count }, (_, i) => shift(first, i))
+            .filter(
+              (d) =>
+                mode !== "List" ||
+                d === day ||
+                d === today().slice(0, 10) ||
+                filtered.some((e) => e.time.startsWith(d)),
+            )
+            .map((date, i) => (
               <div
                 key={date}
+                data-today={date === today().slice(0, 10)}
                 style={
                   mode === "Month" && !i
                     ? { gridColumnStart: new Date(date).getUTCDay() + 1 }
@@ -416,7 +472,9 @@ export function Agenda({
                     day: "numeric",
                     timeZone: "UTC",
                   })}{" "}
-                  +
+                  <span aria-hidden="true" className="dayPlus">
+                    +
+                  </span>
                 </button>
                 {menu === date && (
                   <div className="dayChoices">
@@ -467,8 +525,7 @@ export function Agenda({
                   );
                 })()}
               </div>
-            ),
-          )}
+            ))}
         </div>
       )}
     </>

@@ -39,6 +39,11 @@ export function DateField({
     <div className="dateField">
       {!compact && <label htmlFor={id}>{title}</label>}
       <div className="dateEntry">
+        {!withTime && value && (
+          <span className="displayDate" aria-hidden="true">
+            {format(value, { day: "numeric", month: "short", year: "numeric" })}
+          </span>
+        )}
         <input
           id={id}
           name={name}
@@ -121,6 +126,7 @@ function Picker({
   const today = localNow().slice(0, 10);
   const [selected, select] = useState(value.slice(0, 10) || today);
   const [cursor, move] = useState(selected);
+  const [more, expand] = useState(false);
   const [time, setTime] = useState(value.slice(11, 16) || "09:00");
   const first = cursor.slice(0, 8) + "01";
   const offset = new Date(first).getUTCDay();
@@ -275,7 +281,8 @@ function Picker({
               }}
               onClick={() => {
                 move(day);
-                select(day);
+                if (timed) select(day);
+                else finish(day);
               }}
             >
               {i + 1}
@@ -285,12 +292,10 @@ function Picker({
       </div>
       <div className="pickShortcuts">
         {[
+          "Yesterday",
           "Today",
           "Tomorrow",
-          "+7 days",
-          "Yesterday",
-          "Last week",
-          "Previous month",
+          ...(more ? ["Last week", "+7 days", "Previous month"] : []),
         ].map((name, i) => (
           <button
             type="button"
@@ -299,16 +304,25 @@ function Picker({
               const d = advance(
                 today,
                 i === 5 ? "Monthly" : "Daily",
-                [0, 1, 7, -1, -7, -1][i],
+                [-1, 0, 1, -7, 7, -1][i],
               );
               move(d);
-              select(d);
+              if (timed) select(d);
+              else finish(d);
             }}
           >
             {name}
           </button>
         ))}
       </div>
+      <button
+        type="button"
+        className="moreDates"
+        aria-expanded={more}
+        onClick={() => expand(!more)}
+      >
+        {more ? "Fewer shortcuts" : "More shortcuts"}
+      </button>
       {timed && (
         <div className="pickTime">
           <strong>Time · IST</strong>
@@ -326,19 +340,21 @@ function Picker({
             Clear
           </button>
         )}
-        <button
-          className="primary"
-          type="button"
-          disabled={timed && !time}
-          onClick={() => finish(selected + (timed ? "T" + time : ""))}
-        >
-          Apply ·{" "}
-          {format(selected, {
-            day: "numeric",
-            month: "short",
-            year: "numeric",
-          })}
-        </button>
+        {timed && (
+          <button
+            className="primary"
+            type="button"
+            disabled={!time}
+            onClick={() => finish(selected + (timed ? "T" + time : ""))}
+          >
+            Apply ·{" "}
+            {format(selected, {
+              day: "numeric",
+              month: "short",
+              year: "numeric",
+            })}
+          </button>
+        )}
       </div>
     </dialog>
   );

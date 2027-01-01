@@ -224,3 +224,15 @@ Status: **in progress**. This is the master backlog and definition of done, not 
 - [x] Synthetic Chrome test in checks/daily.test.js creates a member, creates a follow-up task with an assignment and selects a calendar member. The invalid member check rejects a client ID.
 - [x] Synthetic API test in checks/daily.test.js verifies rollback of a repeated item, bulk assignment, completion, revision preservation and access to earlier saved versions.
 - [ ] Verify live operator workflow after deployment. Google writes and client media remain outside test scope.
+
+### Design and interaction verification
+- [x] Regression suite with synthetic records passed 42/42 via `node --test --test-concurrency=3 checks/*.test.js`. Includes retained captions after batch completion, sidebar controls, insights, reduced motion and a direct date-only shortcut.
+- [x] Final CSS pass for status contrast and phone navigation checked by `npm run lint`, `npm run build` and isolated Chrome previews of nine screens at 1366 × 820 light and 375 × 820 dark. No document horizontal overflow or date-picker overflow measured. The phone calendar list begins at 544px.
+- [ ] Physical-device and live operator acceptance remain unverified.
+
+### Creative form validation
+- [x] Build and formatting checks passed. All 18 tests passed with `node --test --test-concurrency=2 checks/daily.test.js checks/workspace.test.js checks/events.test.js`. Covered missing fields, focus, future dates, link validation, preserved caption and selected media, linked save after correction, and suppression of dependent errors.
+
+### Compatibility checks
+- [x] Launcher and safety tests passed 2/2. Three targeted daily browser/API cases passed after rebuilding, including a missing API version, Retry, invalid creative rollback and draft recovery with a file.
+- [ ] Confirm the operator draft is safe before replacing the old running process.

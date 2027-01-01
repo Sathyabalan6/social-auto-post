@@ -1,0 +1,1236 @@
+/* Shared surfaces, typography and controls */
+body {
+  font:
+    15px/1.48 -apple-system,
+    BlinkMacSystemFont,
+    "Segoe UI Variable",
+    "Segoe UI",
+    sans-serif;
+  -webkit-font-smoothing: antialiased;
+}
+.shell {
+  --bg: #f5f5f7;
+  --panel: #fff;
+  --ink: #1c1c20;
+  --dim: #62626b;
+  --line: #dedee4;
+  --blue: #0066cc;
+  --accent: #0066cc;
+  --good: #20783a;
+  --danger: #bd2727;
+  --wash: color-mix(in srgb, var(--accent) 10%, var(--panel));
+  --soft: color-mix(in srgb, var(--ink) 5%, var(--panel));
+  --edge: color-mix(in srgb, var(--ink) 9%, transparent);
+  --lift: 0 1px 3px #12182a08, 0 4px 16px #12182a03;
+  --radius: 18px;
+}
+.shell.night {
+  --bg: #101012;
+  --panel: #1c1c1e;
+  --ink: #f5f5f7;
+  --dim: #b3b3bb;
+  --line: #404046;
+  --blue: #0666c9;
+  --accent: #75baff;
+  --good: #59d989;
+  --danger: #ff8885;
+}
+.shell :is(button, select, input, textarea) {
+  font-family: inherit;
+  border-radius: 11px;
+}
+.shell :is(button, select) {
+  font-size: 14px;
+  font-weight: 500;
+  min-height: 38px;
+  padding: 8px 13px;
+  cursor: pointer;
+}
+.shell :is(button, select):disabled {
+  cursor: default;
+  opacity: 0.62;
+}
+.shell :is(h1, h2, h3) {
+  font-weight: 650;
+  letter-spacing: -0.028em;
+  text-wrap: balance;
+}
+.shell h1 {
+  font-size: clamp(26px, 3vw, 32px);
+  line-height: 1.18;
+}
+.shell h2 {
+  font-size: 20px;
+}
+.shell small {
+  font-size: 13px;
+  line-height: 1.4;
+  color: var(--dim);
+}
+.shell :is(article, .numbers button, .clientTile) {
+  background: var(--panel);
+  border: 1px solid var(--edge);
+  box-shadow: var(--lift);
+  border-radius: var(--radius);
+}
+.shell :is(button.primary, button[type="submit"].primary) {
+  background: var(--blue);
+  color: white;
+  border-color: transparent;
+  font-weight: 600;
+}
+.shell :is(.primary, [aria-pressed="true"]) small {
+  color: inherit;
+}
+.shell dialog {
+  border-radius: 24px;
+  border: 1px solid var(--edge);
+  box-shadow: 0 24px 90px #0003;
+}
+.shell dialog::backdrop {
+  background: #11182752;
+  backdrop-filter: blur(7px);
+}
+.shell :is(input, textarea, select):focus-visible,
+.shell button:focus-visible,
+.shell summary:focus-visible {
+  outline: 3px solid color-mix(in srgb, var(--accent) 75%, transparent);
+  outline-offset: 2px;
+}
+.shell :is(td, th, .numbers, .money, .teamLine, .days) {
+  font-variant-numeric: tabular-nums;
+}
+.shell button:hover {
+  box-shadow: none;
+}
+.shell button:active:not(:disabled) {
+  transform: scale(0.98);
+}
+@media (hover: hover) {
+  .shell button:hover:not(:disabled) {
+    border-color: color-mix(in srgb, var(--accent) 45%, var(--line));
+    filter: brightness(0.97);
+  }
+  .shell.night button:hover:not(:disabled) {
+    filter: brightness(1.15);
+  }
+}
+@media (prefers-reduced-motion: no-preference) {
+  .shell button {
+    transition: transform 120ms ease-out;
+  }
+  .shell dialog[open] {
+    animation: appear 180ms cubic-bezier(0.2, 0.8, 0.2, 1);
+  }
+  @keyframes appear {
+    from {
+      opacity: 0;
+      transform: translateY(5px) scale(0.985);
+    }
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .shell * {
+    animation: none !important;
+    transition: none !important;
+    scroll-behavior: auto !important;
+  }
+  .shell button:active:not(:disabled) {
+    transform: none;
+  }
+}
+@media (max-width: 760px) {
+  .shell
+    :is(
+      button,
+      select,
+      input:not(
+        [type="checkbox"],
+        [type="radio"],
+        [type="color"],
+        [type="file"]
+      )
+    ) {
+    min-height: 44px;
+  }
+  .shell :is(input, textarea, select) {
+    font-size: 16px;
+  }
+  .shell h2 {
+    font-size: 18px;
+  }
+}
+.skip {
+  position: fixed;
+  top: -100px;
+  z-index: 100;
+}
+.skip:focus {
+  top: 6px;
+}
+.shell main:focus {
+  outline: none;
+}
+.shell aside {
+  background: color-mix(in srgb, var(--panel) 52%, var(--bg));
+  border: 0;
+  border-right: 1px solid var(--edge);
+}
+.shell aside h2 {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  font-size: 18px;
+}
+.shell aside h2 b {
+  display: grid;
+  place-items: center;
+  padding: 6px;
+  background: linear-gradient(135deg, #2196ff, #2154ce);
+  border-radius: 10px;
+}
+.shell aside nav small {
+  display: block;
+  color: var(--dim);
+  font-weight: 600;
+  font-size: 12px;
+  padding: 20px 12px 6px;
+}
+.shell aside nav button,
+.shell aside footer button {
+  display: flex;
+  align-items: center;
+  gap: 11px;
+  font-weight: 500;
+  background: transparent;
+  color: var(--ink);
+  border: none;
+  margin: 2px 0;
+  min-height: 40px;
+  padding: 9px 12px;
+}
+.shell aside nav svg,
+.shell aside footer svg {
+  color: var(--accent);
+  flex-shrink: 0;
+}
+.shell aside nav button[aria-current="page"] {
+  background: var(--wash);
+  color: var(--accent);
+  font-weight: 650;
+}
+.shell aside nav button:hover,
+.shell aside footer button:hover {
+  background: var(--soft);
+}
+.shell aside footer {
+  display: flex;
+  justify-content: space-between;
+  margin-top: auto;
+}
+.shell aside footer button {
+  width: auto;
+}
+.shell header {
+  gap: 10px;
+  align-items: center;
+  margin-bottom: 20px;
+  padding-bottom: 16px;
+  border-color: var(--edge);
+}
+.shell header #search {
+  background: var(--soft);
+  border: 1px solid var(--edge);
+  border-radius: 12px;
+}
+.shell .bell,
+.shell .backClients {
+  color: var(--accent);
+  background: none;
+  border: none;
+  font-size: 13px;
+  padding: 6px;
+}
+.shell .profile {
+  margin: 5px 0 12px;
+}
+.shell .profile h1 {
+  font-size: 24px;
+  margin: 0;
+}
+.shell .subnav {
+  border-color: var(--line);
+  gap: 4px;
+  margin: 0 0 20px;
+  padding-bottom: 10px;
+}
+.shell .subnav button {
+  color: var(--dim);
+  font-weight: 500;
+  padding: 6px 12px;
+}
+.shell .subnav button[aria-current="true"] {
+  background: var(--wash);
+  color: var(--accent);
+  font-weight: 650;
+}
+.shell .subnav select {
+  border: 0;
+  background: transparent;
+  color: var(--dim);
+  font-size: 14px;
+}
+.shell .viewChoice,
+.shell .teamTabs {
+  display: inline-flex;
+  gap: 2px;
+  padding: 3px;
+  background: var(--soft);
+  border: 1px solid var(--edge);
+  border-radius: 12px;
+}
+.shell :is(.viewChoice, .teamTabs) button {
+  min-height: 31px;
+  padding: 5px 13px;
+  border: none;
+  background: transparent;
+  color: var(--dim);
+  border-radius: 9px;
+}
+.shell :is(.viewChoice, .teamTabs) button[aria-pressed="true"] {
+  color: var(--ink);
+  background: var(--panel);
+  box-shadow: 0 1px 4px #0002;
+}
+@media screen and (min-width: 761px) {
+  .shell {
+    grid-template-columns: 218px minmax(0, 1fr);
+  }
+  .shell main {
+    width: 100%;
+    max-width: 1590px;
+    margin-inline: auto;
+    padding: 24px clamp(24px, 3vw, 52px);
+  }
+  .shell aside h2 {
+    margin: 0 0 8px 8px;
+  }
+  .shell.slim {
+    grid-template-columns: 74px minmax(0, 1fr);
+  }
+  .slim aside :is(span, small) {
+    display: none;
+  }
+  .slim aside nav button {
+    justify-content: center;
+  }
+  .slim aside footer {
+    flex-direction: column;
+  }
+  .slim aside h2 {
+    margin: 0 auto 16px;
+  }
+}
+@media screen and (max-width: 760px) {
+  .shell aside {
+    grid-template-columns: 1fr minmax(92px, 36%) 40px;
+    padding: 7px 13px;
+    border-bottom: 1px solid var(--edge);
+  }
+  .shell aside h2 {
+    font-size: 16px;
+    gap: 6px;
+  }
+  .shell aside h2 b {
+    padding: 4px;
+  }
+  .shell aside .mobileMenu {
+    font-size: 14px;
+    background: transparent;
+    border: none;
+    padding: 4px;
+  }
+  .shell aside footer {
+    grid-column: auto;
+    padding: 0;
+    border: 0;
+  }
+  .shell aside footer .collapse {
+    display: none;
+  }
+  .shell aside footer .appearance {
+    padding: 8px;
+  }
+  .shell header {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+    gap: 6px;
+    margin: 0 0 12px;
+    padding: 0 0 10px;
+  }
+  .shell header #search {
+    grid-column: 1/-1;
+    grid-row: 2;
+    min-width: 0;
+    width: 100%;
+  }
+  .shell header select {
+    font-size: 14px;
+    min-width: 0;
+    width: 100%;
+  }
+  .shell .backClients {
+    display: none;
+  }
+  .shell .profile {
+    min-height: 44px;
+  }
+  .shell .profile h1 {
+    font-size: 20px;
+  }
+  .shell .subnav {
+    display: flex;
+    flex-wrap: nowrap;
+    overflow: auto;
+    margin: 0 0 12px;
+    padding: 0 0 5px;
+  }
+  .shell .subnav > * {
+    flex-shrink: 0;
+  }
+  .shell .subnav button {
+    padding: 6px 10px;
+    font-size: 14px;
+  }
+  .shell main > section {
+    gap: 8px;
+  }
+  .shell .viewChoice button,
+  .shell .teamTabs button {
+    min-height: 38px;
+  }
+}
+.shell [hidden] {
+  display: none !important;
+}
+.shell .dateEntry > button,
+.shell .dayPicker button {
+  padding: 0;
+  min-width: 0;
+  color: var(--accent);
+}
+.shell .dayPicker .pickDays button {
+  color: var(--ink);
+  font-weight: 500;
+  border-radius: 50%;
+  min-height: 36px;
+}
+.shell .dayPicker .pickDays button[aria-pressed="true"],
+.shell .dayPicker button.primary {
+  background: var(--blue);
+  color: white;
+}
+.shell .dayPicker .pickDays button[aria-current="date"] {
+  box-shadow: inset 0 0 0 1px var(--accent);
+}
+.shell .pickActions button {
+  padding: 6px 12px;
+}
+.shell .dayPicker .pickShortcuts button,
+.shell .workDates button {
+  border: none;
+  background: var(--soft);
+  color: var(--ink);
+  font-size: 13px;
+  padding: 4px 6px;
+}
+.shell .dayPicker .moreDates,
+.shell .timeToggle {
+  background: none;
+  border: none;
+  font-size: 13px;
+  color: var(--accent);
+}
+.shell .dayPicker .moreDates {
+  width: 100%;
+}
+.shell .workDates {
+  display: flex;
+  gap: 6px;
+  margin-top: 6px;
+}
+.shell .workDates button[aria-pressed="true"],
+.shell .chips button[aria-pressed="true"] {
+  color: var(--accent);
+  background: var(--wash);
+}
+.shell .creativeEditor :is(textarea, input, select) {
+  border-color: var(--line);
+}
+.shell .creativeEditor .dateEntry input {
+  padding-inline: 8px;
+}
+.shell .creativeEditor textarea {
+  min-height: 64px;
+}
+.shell .creativeEditor .chips button {
+  padding: 5px 10px;
+  font-size: 13px;
+}
+.shell .creativeEditor :is(summary, label) {
+  font-weight: 550;
+}
+.shell .creativeEditor .teamFields {
+  grid-column: 1/-1;
+}
+.shell .teamFields {
+  display: block;
+}
+.shell .teamFields summary {
+  color: var(--accent);
+}
+.shell .calendarToolbar,
+.shell .calendarFilters {
+  justify-content: flex-start;
+  gap: 8px;
+  align-items: center;
+  margin: 8px 0;
+}
+.shell .calendarFilters {
+  background: var(--panel);
+  border-radius: 16px;
+  padding: 12px;
+  border: 1px solid var(--edge);
+}
+.shell .calendarToolbar .calArrow {
+  color: var(--accent);
+  font-size: 24px;
+  padding: 0;
+  width: 38px;
+  line-height: 1;
+}
+.shell .calendarToolbar .filterToggle {
+  margin-left: auto;
+  color: var(--accent);
+}
+.shell .jumpDate {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+.shell .jumpDate strong {
+  font-size: 17px;
+  font-weight: 600;
+}
+.shell .calendarToolbar .dateField {
+  width: 178px;
+}
+.shell .calHint {
+  display: block;
+  margin: 8px 0;
+}
+.shell .days > div {
+  border-radius: 12px;
+  border: 1px solid var(--edge);
+}
+.shell .days > div > button:first-child {
+  padding: 4px 7px;
+  min-height: 34px;
+  font-size: 13px;
+  display: flex;
+  align-items: center;
+  gap: 5px;
+}
+.shell .days > div[data-today="true"] > button:first-child {
+  background: var(--blue);
+  color: white;
+}
+.shell .dayPlus {
+  opacity: 0;
+}
+.shell .days > div:is(:hover, :focus-within) .dayPlus {
+  opacity: 1;
+}
+.shell .days.List {
+  display: grid;
+  grid-template-columns: 1fr;
+  gap: 4px;
+}
+.shell .days.List > div {
+  min-height: 0;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+  padding: 4px 8px;
+}
+.shell .days.List .event {
+  flex: 1 1 240px;
+}
+.shell .event {
+  border-radius: 10px;
+  text-align: left;
+  white-space: normal;
+  font-size: 13px;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.shell .eventState[data-state="Completed"] {
+  color: var(--good);
+}
+.sr {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+}
+@media (max-width: 760px) {
+  .shell dialog.dayPicker {
+    margin: auto auto 0;
+    width: 100%;
+    max-width: 100%;
+    border-radius: 24px 24px 0 0;
+    padding: 14px max(10px, 3vw) max(14px, env(safe-area-inset-bottom));
+  }
+  .shell .dayPicker .pickDays button {
+    min-height: 40px;
+  }
+  .shell .dayPicker .pickMonth select {
+    font-size: 14px;
+    padding: 4px;
+  }
+  .shell .calendarToolbar {
+    gap: 5px;
+  }
+  .shell .calendarToolbar .jumpDate {
+    order: -1;
+    width: 100%;
+    justify-content: space-between;
+  }
+  .shell .jumpDate strong {
+    font-size: 15px;
+  }
+  .shell .calendarToolbar .dateField {
+    width: 165px;
+  }
+  .shell .calendarToolbar :is(select, button) {
+    font-size: 14px;
+    padding: 6px 9px;
+  }
+  .shell .days > div > button:first-child {
+    min-height: 44px;
+  }
+  .shell .calendarFilters > * {
+    max-width: 100%;
+    flex: 1 1 130px;
+    min-width: 0;
+  }
+  .shell .calendarFilters :is(select, button) {
+    font-size: 14px;
+  }
+}
+.shell .workspace .numbers {
+  gap: 14px;
+  margin-block: 20px 8px;
+}
+.shell .workspace .numbers button {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 18px;
+  min-height: 112px;
+  text-align: left;
+}
+.shell .numbers strong {
+  font-size: 32px;
+  line-height: 1.15;
+  font-weight: 630;
+  letter-spacing: -0.04em;
+}
+.shell .numbers button[aria-expanded="true"] {
+  box-shadow: inset 0 0 0 2px var(--accent);
+}
+.shell .moreSummary,
+.shell .workRow,
+.shell .dailyTools button {
+  background: transparent;
+  border: none;
+}
+.shell .moreSummary {
+  color: var(--accent);
+  padding-left: 2px;
+}
+.shell .dailyTools {
+  padding: 10px;
+  background: var(--panel);
+  border-radius: 16px;
+  margin-block: 10px;
+}
+.shell .dailyTools button[aria-pressed="true"] {
+  background: var(--wash);
+  color: var(--accent);
+}
+.shell .dailyColumns {
+  grid-template-columns: 1.1fr 1fr;
+  gap: 16px;
+}
+.shell .dailyColumns > div:last-child {
+  order: -1;
+}
+.shell .dailyColumns article {
+  padding: 20px;
+}
+.shell .dailyColumns .workRow {
+  border-bottom: 1px solid var(--edge);
+  padding: 12px 0;
+  border-radius: 0;
+}
+.shell .workRow:hover {
+  background: var(--soft);
+}
+.shell .creativeLibrary {
+  align-items: start;
+  gap: 16px;
+}
+.shell .creativeLibrary article {
+  padding: 14px;
+  cursor: pointer;
+}
+.shell .creativeLibrary.Gallery .missingPreview {
+  width: 38px;
+  height: 38px;
+  background: var(--wash);
+  color: var(--accent);
+  aspect-ratio: auto;
+}
+.shell .creativeLibrary.Gallery article:has(.missingPreview) > h2 {
+  width: calc(100% - 48px);
+}
+.shell .creativeLibrary .recordTitle,
+.shell .grid .recordTitle {
+  padding: 0;
+  font-size: 16px;
+  font-weight: 620;
+  line-height: 1.35;
+  min-height: 34px;
+  color: var(--ink);
+  text-align: left;
+}
+.shell .creativeLibrary .creativeExtras summary,
+.shell .creativePosts button {
+  color: var(--accent);
+  background: var(--wash);
+  border: none;
+  border-radius: 10px;
+  font-weight: 500;
+}
+.shell .creativeLibrary .cover {
+  background: var(--soft);
+  border-radius: 13px;
+}
+.shell .creativeLibrary .cover img {
+  object-fit: contain;
+}
+.shell .creativeLibrary article:hover {
+  border-color: color-mix(in srgb, var(--accent) 30%, var(--edge));
+}
+.shell .teamTabs {
+  margin: 8px 0 18px;
+}
+.shell .teamBoard {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 10px;
+  align-items: stretch;
+  margin: 0 0 22px;
+}
+.shell .teamChoices {
+  gap: 6px;
+}
+.shell .teamChoices button {
+  font-size: 14px;
+  border: 1px solid var(--edge);
+  padding: 8px 13px;
+}
+.shell .teamChoices button[aria-pressed="true"] {
+  background: var(--wash);
+  color: var(--accent);
+  border-color: var(--accent);
+}
+.shell .teamChoices:first-of-type button {
+  flex: 0 1 190px;
+  text-align: left;
+  padding: 14px;
+  border-radius: 16px;
+  font-weight: 600;
+}
+.shell .teamChoices:first-of-type {
+  margin-bottom: 12px;
+}
+.shell .teamItem {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  background: var(--panel);
+  border: 1px solid var(--edge);
+  border-radius: 14px;
+  padding: 8px 14px;
+}
+.shell .teamItem input[type="checkbox"] {
+  flex-shrink: 0;
+  width: 19px;
+  height: 19px;
+  accent-color: var(--accent);
+}
+.shell .teamLine {
+  flex: 1;
+  min-width: 0;
+  background: none;
+  border: none;
+  color: var(--dim);
+  font-weight: 400;
+}
+.shell .teamLine strong {
+  display: block;
+  color: var(--ink);
+  font-size: 16px;
+  font-weight: 600;
+  margin-bottom: 3px;
+}
+.shell .teamLine time {
+  white-space: normal;
+}
+.shell .taskList {
+  grid-template-columns: minmax(0, 1fr);
+  gap: 8px;
+}
+.shell .taskList article {
+  padding: 14px 18px;
+  border-radius: 15px;
+  margin: 0;
+}
+.shell .taskList article h2 {
+  margin-bottom: 4px;
+}
+.shell :is(.payments, .report, .accountSummary, .payForm) {
+  font-variant-numeric: tabular-nums;
+}
+.shell :is(.payments, .report) .grid {
+  gap: 14px;
+}
+.shell .payments :is(.receipt, .due) {
+  padding-block: 14px;
+  border-color: var(--edge);
+}
+.shell .payments :is(.receipt, .due) strong {
+  font-weight: 600;
+}
+.shell .accountSummary {
+  border: 1px solid var(--edge);
+  border-radius: 16px;
+  background: var(--panel);
+  padding: 16px;
+}
+.shell .report table {
+  border-spacing: 0;
+  width: 100%;
+}
+.shell .report :is(td, th) {
+  padding: 10px 12px;
+  border-color: var(--edge);
+}
+.shell .report th {
+  font-size: 13px;
+  color: var(--dim);
+  font-weight: 600;
+  background: var(--soft);
+}
+.shell .report :is(td, th):not(:first-child) {
+  text-align: right;
+}
+.shell section.controls {
+  padding: 16px;
+  border: 1px solid var(--edge);
+  background: var(--panel);
+  border-radius: 18px;
+  justify-content: flex-start;
+  gap: 12px;
+}
+.shell [role="alert"] {
+  color: var(--danger);
+}
+@media (max-width: 950px) {
+  .shell .dailyColumns {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+@media (max-width: 760px) {
+  .shell .workspace .numbers {
+    gap: 10px;
+    margin-top: 14px;
+  }
+  .shell .workspace .numbers button {
+    padding: 14px;
+    min-height: 98px;
+  }
+  .shell .workspace .numbers strong {
+    font-size: 27px;
+  }
+  .shell .teamChoices:first-of-type button {
+    flex: 1 1 130px;
+  }
+  .shell .teamTabs {
+    display: flex;
+    width: 100%;
+  }
+  .shell .teamTabs button {
+    flex: 1;
+    padding-inline: 5px;
+    font-size: 13px;
+  }
+  .shell .teamItem {
+    padding: 6px 10px;
+    flex-wrap: wrap;
+  }
+  .shell .teamItem .teamLine {
+    flex: 1 1 75%;
+    padding: 6px;
+  }
+  .shell .creativeEditor .chips button {
+    min-height: 40px;
+  }
+  .shell dialog:not(.dayPicker) {
+    max-width: calc(100vw - 16px);
+    border-radius: 20px;
+  }
+  .shell .creativeEditor form > section:last-child {
+    gap: 6px;
+  }
+  .shell .creativeEditor form > section:last-child button {
+    font-size: 13px;
+    padding-inline: 9px;
+  }
+  .shell .dailyColumns article {
+    padding: 16px;
+  }
+}
+.shell .personInitials {
+  display: inline-grid;
+  place-items: center;
+  float: left;
+  margin-right: 10px;
+  width: 34px;
+  height: 34px;
+  font-size: 13px;
+  color: var(--accent);
+  background: var(--wash);
+  border-radius: 50%;
+}
+.shell .taskHeading {
+  margin: 12px 0 0;
+  color: var(--dim);
+  font-size: 15px;
+  font-weight: 600;
+}
+.shell .taskHeading button {
+  border: 0;
+  background: transparent;
+  color: var(--accent);
+}
+.shell .taskList p {
+  overflow-wrap: anywhere;
+  margin: 4px 0;
+}
+.shell .taskList .checkActions {
+  margin: 8px 0;
+}
+.shell .days .eventState[data-state="Completed"] {
+  color: var(--good);
+}
+.shell .event .overdue {
+  color: var(--danger);
+}
+.shell .days .event select {
+  max-width: 100%;
+}
+.shell .calendarFilters[hidden] {
+  display: none;
+}
+.shell .shellNotice {
+  font-size: 14px;
+}
+.shell .dayPicker .pickMonth button,
+.shell .dayPicker .pickHeading button {
+  color: var(--ink);
+}
+@media (max-width: 760px) {
+  .shell .columns.dailyColumns {
+    display: grid;
+  }
+  .shell .dailyColumns > div {
+    min-width: 0;
+  }
+  .shell .days.List > div > button:first-child {
+    min-width: 68px;
+  }
+  .shell .days.List .event {
+    flex-basis: 190px;
+  }
+}
+@media print {
+  .shell {
+    display: block !important;
+    background: white;
+    color: black;
+  }
+  .shell aside,
+  .shell header,
+  .shell .skip,
+  .shell .bell,
+  .shell .controls {
+    display: none !important;
+  }
+  .shell main {
+    padding: 0;
+  }
+  .shell article {
+    box-shadow: none;
+    break-inside: avoid;
+  }
+}
+.shell .selectWork {
+  margin-left: 6px;
+  color: var(--accent);
+}
+.shell .pickWork {
+  display: flex;
+  gap: 6px;
+  align-items: center;
+  width: 100%;
+  font-size: 14px;
+  cursor: pointer;
+  order: -2;
+}
+.shell .pickWork input {
+  width: 19px;
+  height: 19px;
+  accent-color: var(--accent);
+}
+.shell .creativeLibrary article:has(.pickWork input:checked) {
+  box-shadow: inset 0 0 0 2px var(--accent);
+}
+.shell .teamFields label {
+  display: grid;
+  gap: 5px;
+  margin: 12px 0;
+}
+.shell .teamFields p {
+  overflow-wrap: anywhere;
+}
+.shell .teamFields details {
+  padding: 10px 0;
+}
+.shell .creativeEditor form > section:last-child {
+  background: var(--panel);
+}
+@media (max-width: 500px) {
+  .shell .teamChoices button,
+  .shell .creativeEditor .chips button {
+    min-height: 44px;
+  }
+  .shell .dateEntry button {
+    min-width: 44px;
+  }
+  .shell .calendarToolbar .calArrow {
+    width: 44px;
+  }
+}
+.shell .dateEntry {
+  position: relative;
+}
+.shell .displayDate {
+  position: absolute;
+  left: 10px;
+  right: 46px;
+  font-size: 14px;
+  color: var(--ink);
+  pointer-events: none;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+  overflow: hidden;
+  font-variant-numeric: tabular-nums;
+}
+.shell .dateEntry:focus-within .displayDate {
+  display: none;
+}
+.shell .dateEntry:not(:focus-within) .displayDate + input {
+  opacity: 0;
+}
+.shell .inlinePriority {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  font-size: 13px;
+  color: var(--dim);
+  margin: 6px 0;
+}
+.shell .inlinePriority select {
+  width: auto;
+  color: var(--ink);
+  background: var(--soft);
+  border: 0;
+  padding: 4px 9px;
+  font-size: 14px;
+}
+.shell .eventState[data-state="Completed"] > span {
+  color: var(--good);
+}
+@media (forced-colors: active) {
+  .shell .displayDate {
+    display: none;
+  }
+  .shell .dateEntry:not(:focus-within) .displayDate + input {
+    opacity: 1;
+  }
+}
+.shell .event .eventState[data-state="Completed"] {
+  color: var(--good);
+  background: color-mix(in srgb, var(--good) 10%, var(--panel));
+}
+.shell .event .eventState[data-state="Published"] {
+  color: var(--accent);
+  background: var(--wash);
+}
+.shell .event .eventState[data-state="Cancelled"] {
+  color: var(--dim);
+  background: var(--soft);
+}
+.shell .event strong {
+  color: var(--danger);
+}
+.shell .days.List .event {
+  flex-basis: 100%;
+  width: 100%;
+}
+.shell .days.List > div > button:first-child {
+  background: transparent;
+  color: var(--ink);
+  font-weight: 600;
+  border: none;
+}
+.shell .days.List > div[data-today="true"] > button:first-child {
+  background: var(--wash);
+  color: var(--accent);
+}
+.shell .days.List > div > button:first-child .dayPlus {
+  opacity: 1;
+  color: var(--accent);
+}
+.shell .calendarToolbar .calArrow {
+  flex-shrink: 0;
+}
+@media (max-width: 540px) {
+  .shell .subnav:has(select) {
+    display: grid;
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    gap: 2px;
+    overflow: visible;
+  }
+  .shell .subnav:has(select) > :is(button, select) {
+    width: 100%;
+    min-width: 0;
+    text-align: center;
+    padding-inline: 4px;
+    min-height: 44px;
+    font-size: 13px;
+  }
+  .shell .subnav:has(select) select {
+    text-align-last: center;
+  }
+  .shell .subnav:has(select) button {
+    white-space: normal;
+  }
+  .shell .calendarToolbar .jumpDate {
+    gap: 4px;
+  }
+  .shell .calendarToolbar .jumpDate strong {
+    font-size: 14px;
+  }
+  .shell .profile h1 {
+    overflow-wrap: anywhere;
+  }
+  .shell .days.List .event {
+    min-height: 52px;
+    padding: 9px;
+  }
+}
+.shell .creativeEditor .requiredNote {
+  padding: 8px 22px 0;
+  display: block;
+  font-size: 13px;
+}
+.shell .creativeEditor .requiredNote span {
+  color: var(--danger);
+  font-weight: 700;
+}
+.shell
+  .creativeEditor
+  .creativeFields
+  label:has(> :required:not(:disabled))::before,
+.shell
+  .creativeEditor
+  .dateField:has(.dateEntry input:required)
+  > label::before {
+  content: "*" / "";
+  color: var(--danger);
+  font-weight: 700;
+  margin-right: 4px;
+}
+.shell .creativeEditor .fieldSlot :is(input, select):required {
+  border-inline-start: 1px solid var(--line);
+}
+.shell .creativeEditor .fieldMessage {
+  display: block;
+  color: var(--danger);
+  font-size: 13px;
+  line-height: 1.4;
+  margin: 5px 0 0;
+  font-weight: 500;
+  overflow-wrap: anywhere;
+}
+.shell
+  .creativeEditor
+  .creativeFields
+  :is(select, input, textarea)[aria-invalid="true"],
+.shell .creativeEditor .dateEntry:has(input[aria-invalid="true"]) {
+  border: 1px solid var(--danger);
+  box-shadow: 0 0 0 1px var(--danger);
+}
+.shell .creativeEditor .creativeAlert {
+  font-size: 14px;
+  line-height: 1.35;
+  margin: 0;
+  padding: 9px 20px;
+  border: 0;
+  border-top: 1px solid var(--edge);
+  background: color-mix(in srgb, var(--danger) 6%, var(--panel));
+  color: var(--danger);
+}
+.shell .creativeEditor .fieldSlot,
+.shell .creativeEditor .linkForm {
+  scroll-margin-block: 28px;
+}
+.shell .creativeEditor .creativeFields .dateEntry input[aria-invalid="true"] {
+  border: 0;
+  box-shadow: none;
+}
+.shell .creativeEditor .creativeFields .fieldMessage {
+  color: var(--danger);
+}
+.shell .creativeEditor .dateEntry:has(input[aria-invalid="true"]) {
+  border: 1px solid var(--danger);
+}

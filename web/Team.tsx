@@ -1,6 +1,6 @@
 import React, { useState } from "react";
 import type { Row, Data } from "./main";
-import { creativeState } from "./taskDisplay";
+import { creativeState, taskTime } from "./taskDisplay";
 import { today } from "./Agenda";
 import { advance } from "./schedule";
 
@@ -197,6 +197,7 @@ export function Assignment({
 }
 
 export function Team({
+  performance,
   blocked,
   apply,
   rows,
@@ -205,6 +206,7 @@ export function Team({
   add,
 }: {
   rows: Row[];
+  performance: boolean;
   blocked: boolean;
   apply: (body: Data) => Promise<boolean>;
   edit: (r: Row) => void;
@@ -306,7 +308,7 @@ export function Team({
   }
   return (
     <section className="teamBoard">
-      <h2>Workload</h2>
+      <h2 className="sr">{performance ? "Performance" : "Workload"}</h2>
       <div className="teamChoices">
         {[
           ["", "Everyone"],
@@ -323,6 +325,16 @@ export function Team({
               aria-pressed={who === id}
               onClick={() => setWho(id)}
             >
+              {byId.has(id) && (
+                <span className="personInitials" aria-hidden="true">
+                  {name
+                    .split(/\s+/)
+                    .slice(0, 2)
+                    .map((part: string) => part[0])
+                    .join("")
+                    .toUpperCase()}
+                </span>
+              )}
               {name}
               <small>
                 {byId.get(id)?.data.availability &&
@@ -333,200 +345,215 @@ export function Team({
           );
         })}
       </div>
-      <details>
-        <summary>Performance · all dates</summary>
-        <p>
-          {work.length} assignments · {completed.length} finished ·{" "}
-          {onTime.length}/{timed.length} on time with known dates ·{" "}
-          {work.reduce((n, r) => n + (r.data.revisions?.length || 0), 0)}{" "}
-          revisions
-        </p>
-        <p>
-          Average turnaround ·{" "}
-          {spans.length
-            ? (spans.reduce((a, b) => a + b, 0) / spans.length).toFixed(1) +
-              " days (" +
-              spans.length +
-              " dated items)"
-            : "No start and end dates"}
-        </p>
-        <label>
-          Production month
-          <input
-            type="month"
-            value={month}
-            onChange={(e) => setMonth(e.target.value)}
-          />
-        </label>
-        {rows
-          .filter(
-            (c) => c.kind === "Client" && work.some((x) => x.client === c.id),
-          )
-          .map((c) => (
-            <p key={c.id}>
-              {c.data.name} ·{" "}
-              {work.filter((x) => x.client === c.id && !closed(x)).length} open
-              now ·{" "}
-              {
-                completed.filter(
-                  (x) =>
-                    x.client === c.id &&
-                    x.kind === "Content" &&
-                    month &&
-                    x.data.completed?.startsWith(month),
-                ).length
-              }{" "}
-              creatives finished in {month || "—"}
-            </p>
-          ))}
-        <small>Includes all roles. Date-only completions count by day.</small>
-      </details>
-      <div className="teamChoices">
-        {[
-          "Open",
-          "Today",
-          "Tomorrow",
-          "Next 7 days",
-          "Overdue",
-          "Approval",
-          "Completed",
-        ].map((v) => (
-          <button
-            key={v}
-            aria-pressed={v === filter}
-            onClick={() => setFilter(v)}
-          >
-            {v}
-          </button>
-        ))}
-      </div>
-      {items.length > 0 && (
-        <div className="teamChoices">
-          <strong>{items.length} selected</strong>
-          <select
-            aria-label="New lead"
-            value={lead}
-            onChange={(e) => setLead(e.target.value)}
-          >
-            <option value="">Choose lead</option>
-            {members
-              .filter((m) => !m.data.archived)
-              .map((m) => (
-                <option key={m.id} value={m.id}>
-                  {m.data.name}
-                </option>
-              ))}
-          </select>
-          <button disabled={blocked || !lead} onClick={() => batch(false)}>
-            Assign
-          </button>
-          <button disabled={blocked} onClick={() => batch(true)}>
-            Complete today
-          </button>
-          <button onClick={() => pick([])}>Clear selection</button>
-        </div>
-      )}
-      {!visible.length && <p>No matching work.</p>}
-      {visible.map((r) => {
-        const d = r.data,
-          next = advance(d.planned || d.completed, d.repeat, 1);
-        return (
-          <div key={r.id}>
-            {!closed(r) && (
-              <input
-                type="checkbox"
-                aria-label={"Select " + d.name}
-                checked={picked.includes(r.id)}
-                onChange={(e) =>
-                  pick(
-                    e.target.checked
-                      ? [...picked, r.id]
-                      : picked.filter((v) => v !== r.id),
-                  )
-                }
-              />
-            )}
-            <button className="teamLine" onClick={() => edit(r)}>
-              {d.approval === "Pending" &&
-                d.approvalRequested &&
-                d.approvalRequested <= day &&
-                "Approval pending " +
-                  (Date.parse(day) - Date.parse(d.approvalRequested)) /
-                    86400000 +
-                  " days · "}
-              <strong>{d.name}</strong> {byId.get(r.client!)?.data.name} ·{" "}
-              {byId.get(d.assignee)?.data.name || "No lead"} ·{" "}
-              {d.priority || "Normal"} ·{" "}
-              {closed(r)
-                ? d.completed || "Finished"
-                : d.planned || "No deadline"}{" "}
-              {late(r) && " · Overdue"}{" "}
-              {d.dependsOn &&
-                !byId.get(d.dependsOn)?.data.completed &&
-                " · Waiting on " + byId.get(d.dependsOn)?.data.name}
-            </button>
-            {d.repeat &&
-              d.completed &&
-              next &&
-              !all.some(
-                (x) =>
-                  x.data.source === r.id &&
-                  x.kind === "Task" &&
-                  x.data.planned === next,
-              ) && (
+      {performance ? (
+        <article className="performance">
+          <h2>Performance · all dates</h2>
+          <p>
+            {work.length} assignments · {completed.length} finished ·{" "}
+            {onTime.length}/{timed.length} on time with known dates ·{" "}
+            {work.reduce((n, r) => n + (r.data.revisions?.length || 0), 0)}{" "}
+            revisions
+          </p>
+          <p>
+            Average turnaround ·{" "}
+            {spans.length
+              ? (spans.reduce((a, b) => a + b, 0) / spans.length).toFixed(1) +
+                " days (" +
+                spans.length +
+                " dated items)"
+              : "No start and end dates"}
+          </p>
+          <label>
+            Production month
+            <input
+              type="month"
+              value={month}
+              onChange={(e) => setMonth(e.target.value)}
+            />
+          </label>
+          {rows
+            .filter(
+              (c) => c.kind === "Client" && work.some((x) => x.client === c.id),
+            )
+            .map((c) => (
+              <p key={c.id}>
+                {c.data.name} ·{" "}
+                {work.filter((x) => x.client === c.id && !closed(x)).length}{" "}
+                open now ·{" "}
+                {
+                  completed.filter(
+                    (x) =>
+                      x.client === c.id &&
+                      x.kind === "Content" &&
+                      month &&
+                      x.data.completed?.startsWith(month),
+                  ).length
+                }{" "}
+                creatives finished in {month || "—"}
+              </p>
+            ))}
+          <small>Includes all roles. Date-only completions count by day.</small>
+        </article>
+      ) : (
+        <>
+          <div className="teamChoices">
+            {[
+              "Open",
+              "Today",
+              "Tomorrow",
+              "Next 7 days",
+              "Overdue",
+              "Approval",
+              "Completed",
+            ].map((v) => (
+              <button
+                key={v}
+                aria-pressed={v === filter}
+                onClick={() => setFilter(v)}
+              >
+                {v}
+              </button>
+            ))}
+          </div>
+          {items.length > 0 && (
+            <div className="teamChoices">
+              <strong>{items.length} selected</strong>
+              <select
+                aria-label="New lead"
+                value={lead}
+                onChange={(e) => setLead(e.target.value)}
+              >
+                <option value="">Choose lead</option>
+                {members
+                  .filter((m) => !m.data.archived)
+                  .map((m) => (
+                    <option key={m.id} value={m.id}>
+                      {m.data.name}
+                    </option>
+                  ))}
+              </select>
+              <button disabled={blocked || !lead} onClick={() => batch(false)}>
+                Assign
+              </button>
+              <button disabled={blocked} onClick={() => batch(true)}>
+                Complete today
+              </button>
+              <button onClick={() => pick([])}>Clear selection</button>
+            </div>
+          )}
+          {!visible.length && <p>No matching work.</p>}
+          {visible.map((r) => {
+            const d = r.data,
+              next = advance(d.planned || d.completed, d.repeat, 1);
+            return (
+              <div className="teamItem" key={r.id}>
+                {!closed(r) && (
+                  <input
+                    type="checkbox"
+                    aria-label={"Select " + d.name}
+                    checked={picked.includes(r.id)}
+                    onChange={(e) =>
+                      pick(
+                        e.target.checked
+                          ? [...picked, r.id]
+                          : picked.filter((v) => v !== r.id),
+                      )
+                    }
+                  />
+                )}
+                <button className="teamLine" onClick={() => edit(r)}>
+                  {d.approval === "Pending" &&
+                    d.approvalRequested &&
+                    d.approvalRequested <= day &&
+                    "Approval pending " +
+                      (Date.parse(day) - Date.parse(d.approvalRequested)) /
+                        86400000 +
+                      " days · "}
+                  <strong>{d.name}</strong> {byId.get(r.client!)?.data.name} ·{" "}
+                  {byId.get(d.assignee)?.data.name || "No lead"} ·{" "}
+                  {d.priority || "Normal"} ·{" "}
+                  <time>
+                    {closed(r)
+                      ? d.completed
+                        ? d.completed.length === 10
+                          ? new Date(d.completed).toLocaleDateString("en-IN", {
+                              dateStyle: "medium",
+                              timeZone: "UTC",
+                            })
+                          : taskTime(d.completed)
+                        : "Finished"
+                      : d.planned
+                        ? taskTime(d.planned)
+                        : "No deadline"}
+                  </time>{" "}
+                  {late(r) && " · Overdue"}{" "}
+                  {d.dependsOn &&
+                    !byId.get(d.dependsOn)?.data.completed &&
+                    " · Waiting on " + byId.get(d.dependsOn)?.data.name}
+                </button>
+                {d.repeat &&
+                  d.completed &&
+                  next &&
+                  !all.some(
+                    (x) =>
+                      x.data.source === r.id &&
+                      x.kind === "Task" &&
+                      x.data.planned === next,
+                  ) && (
+                    <button
+                      onClick={() =>
+                        add(
+                          "Task",
+                          {
+                            ...d,
+                            source: r.id,
+                            started: undefined,
+                            completed: undefined,
+                            planned: next,
+                            dependsOn: undefined,
+                            checklist: d.checklist?.map((x: Data) => ({
+                              ...x,
+                              done: false,
+                            })),
+                          },
+                          r.client!,
+                        )
+                      }
+                    >
+                      Create next · {next.slice(0, 10)}
+                    </button>
+                  )}
+              </div>
+            );
+          })}
+          <details>
+            <summary>Reuse task checklists</summary>
+            {all
+              .filter((x) => x.kind === "Task" && x.data.checklist)
+              .map((x) => (
                 <button
+                  key={x.id}
                   onClick={() =>
                     add(
                       "Task",
                       {
-                        ...d,
-                        source: r.id,
-                        started: undefined,
-                        completed: undefined,
-                        planned: next,
-                        dependsOn: undefined,
-                        checklist: d.checklist?.map((x: Data) => ({
-                          ...x,
+                        name: x.data.name,
+                        description: x.data.description,
+                        checklist: x.data.checklist.map((v: Data) => ({
+                          ...v,
                           done: false,
                         })),
                       },
-                      r.client!,
+                      x.client!,
                     )
                   }
                 >
-                  Create next · {next.slice(0, 10)}
+                  {byId.get(x.client!)?.data.name} · {x.data.name}
                 </button>
-              )}
-          </div>
-        );
-      })}
-      <details>
-        <summary>Reuse task checklists</summary>
-        {all
-          .filter((x) => x.kind === "Task" && x.data.checklist)
-          .map((x) => (
-            <button
-              key={x.id}
-              onClick={() =>
-                add(
-                  "Task",
-                  {
-                    name: x.data.name,
-                    description: x.data.description,
-                    checklist: x.data.checklist.map((v: Data) => ({
-                      ...v,
-                      done: false,
-                    })),
-                  },
-                  x.client!,
-                )
-              }
-            >
-              {byId.get(x.client!)?.data.name} · {x.data.name}
-            </button>
-          ))}
-      </details>
-      <h2>Directory</h2>
+              ))}
+          </details>
+        </>
+      )}
     </section>
   );
 }

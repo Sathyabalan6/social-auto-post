@@ -191,3 +191,24 @@ Team shows current role assignments, pending approvals, deadlines, and completed
 
 Repeat creates an editable next task on demand. No background job runs. Bulk completion uses today in India and never creates publication records. The work batch transaction rejects closed, repeated and stale selections. Availability is descriptive and does not block assignment. No external notifications or employee accounts were added.
 Verification after moving optional assignment fields below the main inputs passed npm run build, npm run lint and node --test --test-concurrency=3 checks/*.test.js (41/41 synthetic tests). No original database or media was migrated.
+
+### Design pass for daily work
+
+1. Use system fonts, semantic light and dark colour variables, consistent controls and locally drawn SVG icons. No new remote dependencies.
+2. Group the persistent desktop sidebar and remember its collapsed state. Retain the phone section selector and a compact theme shortcut for direct access. The initial appearance follows the OS when no preference is stored.
+3. Retain custom workflow options and native editable date inputs. The work-date picker commits a day immediately for date-only entries and retains confirmation for timed plans. Remember only the recent creative type for repeated entry.
+4. Keep calendar filters collapsed initially. Mobile List shows dates with work and the selected day or today. Month, week and day views remain available. Team and client filters are independent.
+5. Prioritize today's items, overdue work, approvals and monthly completions. Secondary totals and review filters are under More insights.
+6. Preserve file families and gallery/list access. Compact no-preview items use an icon. Open-work selection calls the existing version-checked batch endpoint with confirmation.
+7. Separate Workload, Members and Performance. Group tasks by deadline, keep inline completion and priority controls, and surface the completed group after an inline completion to allow undo. Personal items stay separate from team assignments.
+8. Improve alignment, currency readability, spacing and print controls without changing calculations.
+9. Respect reduced motion. Keep dark-mode badge backgrounds paired with their text colours.
+10. Use isolated loopback Chrome tests with temporary records. No production launch, live data writes, migration, publishing or external calendar activity.
+
+Test evidence is recorded in the implementation checklist under Design and interaction verification.
+
+### Creative form validation
+A work date is required for new completed work or a change to completed status. Previously undated completed records remain editable without inventing dates. Client, name, type and workflow remain required. A publication row requires platform, actual date and URL only when added through the creative editor. Media, caption and time remain optional. The batch API rolls back malformed records and skips publication validation for failed parents. Tested with isolated synthetic data. The original failing payload was unavailable.
+
+### Server compatibility
+The December 28 server predates the completed field on Content and rejects it under strict validation. A newer static bundle can be served by the old process. Added an API compatibility header checked by the launcher and at initial browser access before queued writes. The launcher leaves incompatible processes running to protect drafts. Local schema metadata was checked read-only at version 5. No migration required.

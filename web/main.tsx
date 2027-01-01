@@ -40,6 +40,9 @@ import {
   clientPages,
 } from "./Workspace";
 import "./workspace.css";
+import "./design.css";
+import { creativeIssues, FieldHint } from "./CreativeValidation";
+import { Icon } from "./Icon";
 export type Data = Record<string, any>;
 export type Row = {
   kind: string;
@@ -140,6 +143,10 @@ async function api(path: string, body?: Data) {
         ? { headers: { "X-SocialPulse": "workspace" } }
         : {},
   );
+  if (path === "access" && r.ok && r.headers.get("X-SocialPulse-API") !== "2")
+    throw Error(
+      "The local SocialPulse server is out of date. Protect any unsaved drafts, restart the server, then choose Retry. Your records have not been changed.",
+    );
   if (r.status === 401) throw Error("Reconnect to the local workspace");
   if (r.status === 413)
     throw Error(
@@ -158,7 +165,12 @@ function App() {
     [q, search] = state(""),
     [arch, archive] = state(false),
     [edit, open] = state<Row | null>(null),
-    [dark, theme] = state(localStorage.theme === "dark");
+    [slim, collapse] = state(localStorage.nav === "slim"),
+    [dark, theme] = state(
+      localStorage.theme
+        ? localStorage.theme === "dark"
+        : matchMedia("(prefers-color-scheme:dark)").matches,
+    );
   const [online, connected] = state(true),
     [pending, queued] = state<Data[]>([]),
     [conflict, compare] = state<Data | null>(null);
@@ -221,6 +233,19 @@ function App() {
   const palette = useRef<HTMLDialogElement>(null);
   const [action, command] = state("");
   const dialog = useRef<HTMLDialogElement>(null);
+  const [attempted, attempt] = state(0);
+  useEffect(() => attempt(0), [edit?.id, linkOnly]);
+  React.useLayoutEffect(() => {
+    if (!attempted) return;
+    const first = dialog.current?.querySelector<HTMLElement>(
+      '[aria-invalid="true"]',
+    );
+    if (first) {
+      first.closest("details")?.setAttribute("open", "");
+      first.focus({ preventScroll: true });
+      first.scrollIntoView({ block: "center" });
+    }
+  }, [attempted]);
   const [rawAlerts, notify] = state<Data[]>([]);
   useEffect(() => {
     if (!ready) return;
@@ -425,7 +450,8 @@ function App() {
     archive(false);
     search("");
     err("");
-    location.hash = [c, p, ...(group ? [group] : [])].join("/");
+    const next = "#" + [c, p, ...(group ? [group] : [])].join("/");
+    if (location.hash !== next) window.history.pushState(null, "", next);
   }
   useEffect(() => {
     function route() {
@@ -450,7 +476,24 @@ function App() {
   }, []);
   const [extraClients, chooseClients] = state<string[]>([]);
   const [layout, setLayout] = state<"Gallery" | "List">("Gallery");
-  const [taskFilter, filterTasks] = state("All");
+  const [teamView, teamTab] = state("Workload");
+  const [taskFilter, filterTasks] = state("All"),
+    [scopeTasks, taskScope] = state("Everyone"),
+    [showDone, setDoneVisible] = state(sessionStorage.showDone === "yes");
+  function revealDone(v: boolean) {
+    sessionStorage.showDone = v ? "yes" : "no";
+    setDoneVisible(v);
+  }
+  const taskGroup = (r: Row) =>
+    r.data.completed
+      ? "Completed"
+      : !r.data.planned
+        ? "Unscheduled"
+        : r.data.planned < today()
+          ? "Overdue"
+          : r.data.planned.startsWith(today().slice(0, 10))
+            ? "Today"
+            : "Upcoming";
   const billingPage = page === "Billing" || page === "Payment";
   const draftStage = rows.find(
     (w) =>
@@ -499,6 +542,7 @@ function App() {
     err("");
     if (kind === "Content")
       data = {
+        type: localStorage.recentCreativeType || undefined,
         workflow: completeStage ?? draftStage,
         approval: completeStage ? undefined : "Pending",
         completed:
@@ -589,6 +633,8 @@ function App() {
         open(null);
         return;
       }
+      if (r.kind === "Content" && !r.version && r.data.type)
+        localStorage.recentCreativeType = r.data.type;
       open(null);
       if (r.kind === "Task" && !r.client && scope && !r.version) go("Task", "");
       await load();
@@ -610,6 +656,7 @@ function App() {
           saving(true);
           try {
             await save(next);
+            if (next.data.completed) revealDone(true);
           } finally {
             saving(false);
           }
@@ -871,8 +918,30 @@ function App() {
           commit: true,
         });
         if (!result.applied)
-          return err(result.errors.map((e: Data) => e.message).join(" · "));
+          return err(
+            result.errors
+              .filter(
+                (e: Data) =>
+                  linkOnly ||
+                  !result.errors.some((x: Data) => x.row === 1) ||
+                  e.row === 1,
+              )
+              .map((e: Data) => {
+                const index = e.row - (linkOnly ? 1 : 2);
+                return index < 0
+                  ? e.message
+                  : "Post " +
+                      (index + 1) +
+                      " (" +
+                      links[index]?.platform +
+                      "): " +
+                      e.message;
+              })
+              .join(" · "),
+          );
       }
+      if (!r.version && r.data.type)
+        localStorage.recentCreativeType = r.data.type;
       open(null);
       if (media.length) {
         if (!(await upload(r.id, media)))
@@ -890,6 +959,7 @@ function App() {
           kind: "Content",
           client: r.client,
           data: {
+            type: r.data.type,
             workflow: r.data.workflow,
             ...(finished
               ? { completed: r.data.completed?.slice(0, 10) }
@@ -922,6 +992,10 @@ function App() {
           subset !== "published" ||
           (r.data.outcome === "Published" &&
             rows.some((c) => c.id === r.data.content && !c.data.archived))) &&
+        (page !== "Task" ||
+          !!scope ||
+          scopeTasks === "Everyone" ||
+          (scopeTasks === "Personal" ? !r.client : !!r.client)) &&
         (page !== "Task" ||
           taskFilter === "All" ||
           (taskFilter === "Completed"
@@ -962,7 +1036,60 @@ function App() {
               )
             : a.data.position - b.data.position,
     );
+  const [picked, pick] = state<string[] | null>(null),
+    [newLead, setLead] = state("");
+  useEffect(() => {
+    pick(null);
+    setLead("");
+  }, [page, scope, q, arch, subset]);
+  const assignable = (r: Row) =>
+    r.kind === "Content" &&
+    !r.data.archived &&
+    !r.data.completed &&
+    !completedCreatives.has(r.id) &&
+    !cancelled.has(r.id) &&
+    !published.has(r.id) &&
+    clients.some((c) => c.id === r.client && !c.data.archived);
+  const selection = picked
+    ? list
+        .filter((r) => picked.includes(r.id) && assignable(r))
+        .map(({ id, version }) => ({ id, version }))
+    : [];
+  const blockedBatch = busy || !online || !!pending.length || !!conflict;
+  async function batchWork(body: Data) {
+    saving(true);
+    try {
+      await api("team-work", body);
+      await load();
+      return true;
+    } catch (e) {
+      report(e as Error);
+      return false;
+    } finally {
+      saving(false);
+    }
+  }
+  async function changeSelected(done: boolean) {
+    if (
+      !confirm(
+        (done ? "Complete today" : "Assign lead") +
+          " for " +
+          selection.length +
+          " creatives?",
+      )
+    )
+      return;
+    if (
+      await batchWork({
+        items: selection,
+        ...(done ? { complete: true } : { assignee: newLead }),
+      })
+    )
+      pick(null);
+  }
   const choices: Record<string, string> = {
+    assignee: "Member",
+    dependsOn: "Task",
     bill: "Billing",
     campaign: "Campaign",
     workflow: "Workflow",
@@ -1074,7 +1201,10 @@ function App() {
   );
   const brand = (
     <h2>
-      <b>∿</b> SocialPulse
+      <b>
+        <Icon name="pulse" />
+      </b>{" "}
+      <span>SocialPulse</span>
     </h2>
   );
   if (!ready)
@@ -1125,6 +1255,27 @@ function App() {
         w.id === d.workflow &&
         w.data.category === "Complete",
     );
+  const requireDate = !!(
+    finished &&
+    !linkOnly &&
+    edit &&
+    (!edit.version ||
+      !completedCreatives.has(edit.id) ||
+      rows.find((r) => r.id === edit.id)?.data.completed)
+  );
+  const issues =
+    edit?.kind === "Content" && attempted
+      ? creativeIssues(
+          edit,
+          links,
+          rows,
+          today(),
+          linkOnly,
+          !!finished,
+          requireDate,
+        )
+      : {};
+  const invalid = Object.keys(issues).length;
   const sameWork =
     edit?.kind === "Content" && d.name?.trim()
       ? rows.find(
@@ -1182,7 +1333,17 @@ function App() {
     }
   }
   return (
-    <div className={dark ? "shell night" : "shell"}>
+    <div
+      data-page={page}
+      className={"shell" + (dark ? " night" : "") + (slim ? " slim" : "")}
+    >
+      {" "}
+      <button
+        className="skip"
+        onClick={() => document.querySelector("main")?.focus()}
+      >
+        Skip to content
+      </button>
       <aside>
         {brand}
         <select
@@ -1195,33 +1356,62 @@ function App() {
             <option key={k}>{k}</option>
           ))}
         </select>
-        <nav>
-          {Object.entries(sections).map(([key, group], i) =>
-            current &&
-            !["Dashboard", "Clients", "Settings", "Team"].includes(
-              key,
-            ) ? null : (
+        <nav aria-label="Workspace">
+          {[
+            "Dashboard",
+            "Calendar",
+            "Creatives",
+            "Tasks",
+            "Clients",
+            "Team",
+            "Payments",
+            "Reports",
+            "Settings",
+          ].map((key) => (
+            <React.Fragment key={key}>
+              {["Dashboard", "Clients", "Reports"].includes(key) && (
+                <small>
+                  {key === "Dashboard"
+                    ? "Workspace"
+                    : key === "Clients"
+                      ? "Management"
+                      : "Insights"}
+                </small>
+              )}
               <button
-                key={key}
-                aria-current={section === key}
+                title={key}
+                aria-label={key}
+                aria-current={section === key ? "page" : undefined}
                 onClick={() => navigate(key)}
               >
-                <span className="symbol" aria-hidden="true">
-                  {["⌂", "◉", "▦", "▤", "✓", "♙", "₹", "◫", "⚙"][i]}
-                </span>
-                {key}
+                <Icon name={key} />
+                <span>{key}</span>
               </button>
-            ),
-          )}
+            </React.Fragment>
+          ))}
         </nav>
         <footer>
           <button
+            className="collapse"
+            aria-label={slim ? "Expand sidebar" : "Collapse sidebar"}
+            title="Toggle sidebar"
+            onClick={() => {
+              localStorage.nav = slim ? "full" : "slim";
+              collapse(!slim);
+            }}
+          >
+            <Icon name="panel" />
+          </button>
+          <button
+            className="appearance"
+            title={dark ? "Light mode" : "Dark mode"}
+            aria-label={dark ? "Light mode" : "Dark mode"}
             onClick={() => {
               localStorage.theme = dark ? "light" : "dark";
               theme(!dark);
             }}
           >
-            {dark ? "Light" : "Dark"} mode
+            <Icon name={dark ? "sun" : "moon"} />
           </button>
         </footer>
       </aside>
@@ -1290,7 +1480,7 @@ function App() {
             </button>
           ))}
       </dialog>
-      <main>
+      <main tabIndex={-1}>
         <header>
           <select
             aria-label="Client scope"
@@ -1532,7 +1722,9 @@ function App() {
         </button>
         {current && (
           <>
-            <button onClick={() => go("Client", "")}>← All clients</button>
+            <button className="backClients" onClick={() => go("Client", "")}>
+              ← All clients
+            </button>
             <div className="profile">
               <Avatar client={current} />
               <div>
@@ -1765,22 +1957,27 @@ function App() {
               )}
             </section>
           )}
-        {page === "Member" && !arch && (
+        {page === "Member" && (
+          <div className="teamTabs" role="group" aria-label="Team view">
+            {["Workload", "Members", "Performance"].map((v) => (
+              <button
+                key={v}
+                aria-pressed={teamView === v}
+                onClick={() => {
+                  archive(false);
+                  teamTab(v);
+                }}
+              >
+                {v}
+              </button>
+            ))}
+          </div>
+        )}
+        {page === "Member" && teamView !== "Members" && (
           <Team
+            performance={teamView === "Performance"}
             blocked={busy || !online || !!pending.length || !!conflict}
-            apply={async (body) => {
-              saving(true);
-              try {
-                await api("team-work", body);
-                await load();
-                return true;
-              } catch (e) {
-                report(e as Error);
-                return false;
-              } finally {
-                saving(false);
-              }
-            }}
+            apply={batchWork}
             rows={rows}
             edit={open}
             query={q}
@@ -2045,7 +2242,7 @@ function App() {
               );
             })}
           </>
-        ) : forms[page] ? (
+        ) : page === "Member" && teamView !== "Members" ? null : forms[page] ? (
           <>
             <select
               aria-label="Record visibility"
@@ -2055,6 +2252,67 @@ function App() {
               <option value="current">Current</option>
               <option value="archived">Archived</option>
             </select>
+            {page === "Content" && !arch && list.some(assignable) && (
+              <button
+                className="selectWork"
+                aria-pressed={!!picked}
+                onClick={() => pick(picked ? null : [])}
+              >
+                {picked ? "Cancel selection" : "Select open work"}
+              </button>
+            )}
+            {page === "Content" && picked && (
+              <section className="batchBar">
+                <strong>{selection.length} selected</strong>
+                <select
+                  aria-label="New lead"
+                  value={newLead}
+                  onChange={(e) => setLead(e.target.value)}
+                >
+                  <option value="">Choose lead</option>
+                  {rows
+                    .filter((m) => m.kind === "Member" && !m.data.archived)
+                    .map((m) => (
+                      <option key={m.id} value={m.id}>
+                        {m.data.name}
+                      </option>
+                    ))}
+                </select>
+                <button
+                  disabled={
+                    blockedBatch ||
+                    !selection.length ||
+                    !newLead ||
+                    selection.length > 100
+                  }
+                  onClick={() => changeSelected(false)}
+                >
+                  Assign
+                </button>
+                <button
+                  disabled={
+                    blockedBatch || !selection.length || selection.length > 100
+                  }
+                  onClick={() => changeSelected(true)}
+                >
+                  Complete today
+                </button>
+                {selection.length > 100 && (
+                  <small>Select up to 100 creatives.</small>
+                )}
+              </section>
+            )}
+            {page === "Task" && !scope && (
+              <select
+                aria-label="Task owner"
+                value={scopeTasks}
+                onChange={(e) => taskScope(e.target.value)}
+              >
+                {["Everyone", "Personal", "Client work"].map((v) => (
+                  <option key={v}>{v}</option>
+                ))}
+              </select>
+            )}
             {page === "Task" && (
               <select
                 aria-label="Task status"
@@ -2068,448 +2326,551 @@ function App() {
             )}
             <div
               className={
-                page === "Content" ? "creativeLibrary " + layout : "grid"
+                page === "Content"
+                  ? "creativeLibrary " + layout
+                  : page === "Task"
+                    ? "grid taskList"
+                    : "grid"
               }
             >
-              {list.map((r) => (
-                <article
-                  key={r.id}
-                  style={{ borderTopColor: r.data.color }}
-                  onClick={
-                    page === "Content"
-                      ? (e) => {
-                          if (
-                            !(e.target as Element).closest(
-                              "button,details,a,input",
-                            )
-                          )
-                            view(r);
-                        }
-                      : undefined
-                  }
-                >
-                  {r.data.logo && <img width="56" src={r.data.logo} alt="" />}
-                  <h2>
-                    <button className="recordTitle" onClick={() => view(r)}>
-                      {r.data.name}
-                    </button>
-                  </h2>
-                  {page === "Content" && (
-                    <>
-                      <small className="creativeMeta">
-                        {clients.find((c) => c.id === r.client)?.data.name} ·{" "}
-                        {r.data.type} ·{" "}
-                        {rows.find((w) => w.id === r.data.workflow)?.data
-                          .name || "Unknown status"}
-                        {r.data.completed || r.data.planned
-                          ? " · " +
-                            (r.data.completed || r.data.planned).slice(0, 10)
-                          : ""}
-                      </small>
-                      {(() => {
-                        const f = coverFile(files, r);
-                        return f ? (
-                          <div className="cover">
-                            <img
-                              loading="lazy"
-                              src={"/api/files/" + f.id + "?preview=1"}
-                              alt={r.data.name}
-                            />
-                          </div>
+              {list.map((r, index) => (
+                <Fragment key={r.id}>
+                  {page === "Task" &&
+                    (index === 0 ||
+                      taskGroup(list[index - 1]) !== taskGroup(r)) && (
+                      <h3 className="taskHeading">
+                        {taskGroup(r) === "Completed" &&
+                        taskFilter === "All" &&
+                        !q &&
+                        !arch ? (
+                          <button
+                            aria-expanded={showDone}
+                            onClick={() => revealDone(!showDone)}
+                          >
+                            Completed · {list.length - index}{" "}
+                            {showDone ? "−" : "+"}
+                          </button>
                         ) : (
-                          <p className="missingPreview">No local preview</p>
-                        );
-                      })()}
+                          taskGroup(r)
+                        )}
+                      </h3>
+                    )}
+                  <article
+                    hidden={
+                      page === "Task" &&
+                      !!r.data.completed &&
+                      taskFilter === "All" &&
+                      !showDone &&
+                      !q &&
+                      !arch
+                    }
+                    key={r.id}
+                    style={{ borderTopColor: r.data.color }}
+                    onClick={
+                      page === "Content"
+                        ? (e) => {
+                            if (
+                              !(e.target as Element).closest(
+                                "button,details,a,input,label",
+                              )
+                            )
+                              view(r);
+                          }
+                        : undefined
+                    }
+                  >
+                    {picked && assignable(r) && (
+                      <label className="pickWork">
+                        <input
+                          type="checkbox"
+                          aria-label={"Select " + r.data.name}
+                          checked={picked.includes(r.id)}
+                          onChange={(e) =>
+                            pick(
+                              e.target.checked
+                                ? [...picked, r.id]
+                                : picked.filter((id) => id !== r.id),
+                            )
+                          }
+                        />{" "}
+                        Select
+                      </label>
+                    )}
+                    {r.data.logo && <img width="56" src={r.data.logo} alt="" />}
+                    <h2>
+                      <button className="recordTitle" onClick={() => view(r)}>
+                        {r.data.name}
+                      </button>
+                    </h2>
+                    {page === "Content" && (
+                      <>
+                        <small className="creativeMeta">
+                          {clients.find((c) => c.id === r.client)?.data.name} ·{" "}
+                          {r.data.type} ·{" "}
+                          {rows.find((w) => w.id === r.data.workflow)?.data
+                            .name || "Unknown status"}
+                          {r.data.completed || r.data.planned
+                            ? " · " +
+                              new Date(
+                                (r.data.completed || r.data.planned).slice(
+                                  0,
+                                  10,
+                                ),
+                              ).toLocaleDateString("en-IN", {
+                                dateStyle: "medium",
+                                timeZone: "UTC",
+                              })
+                            : ""}
+                        </small>
+                        {(() => {
+                          const f = coverFile(files, r);
+                          return f ? (
+                            <div className="cover">
+                              <img
+                                loading="lazy"
+                                src={"/api/files/" + f.id + "?preview=1"}
+                                alt={r.data.name}
+                              />
+                            </div>
+                          ) : (
+                            <span
+                              className="missingPreview"
+                              title="No local preview"
+                            >
+                              <Icon name="Creatives" />
+                              <span className="sr">No local preview</span>
+                            </span>
+                          );
+                        })()}
 
-                      {completedCreatives.has(r.id) && !published.has(r.id) && (
-                        <small>No publication recorded</small>
-                      )}
-                      <details className="creativeExtras">
-                        <summary>Actions</summary>
-                        <button disabled={busy} onClick={() => open(r)}>
-                          Edit
-                        </button>
-                        {completeAction(r)}
-                        <button
-                          onClick={() =>
-                            open({
-                              id: crypto.randomUUID(),
-                              kind: "Content",
-                              version: 0,
-                              client: r.client,
-                              data: {
-                                name: r.data.name + " copy",
-                                type: r.data.type,
-                                caption: r.data.caption,
-                                hashtags: r.data.hashtags,
-                                workflow: draftStage,
-                                approval: "Pending",
-                              },
-                            })
-                          }
-                        >
-                          Duplicate creative
-                        </button>
-                        <button onClick={() => addLinks(r)}>
-                          Record publication
-                        </button>
-                        <button
-                          disabled={busy}
-                          onClick={() =>
-                            save({ ...r, data: { ...r.data, archived: !arch } })
-                          }
-                        >
-                          {arch ? "Restore" : "Archive"}
-                        </button>
-                      </details>
-                    </>
-                  )}
-                  {page === "Task" && (
-                    <small>
-                      {r.client
-                        ? clients.find((c) => c.id === r.client)?.data.name
-                        : "Personal"}
-                    </small>
-                  )}
-                  {page === "Festival" && !arch && (
-                    <button
-                      onClick={() =>
-                        open({
-                          kind: "Content",
-                          id: crypto.randomUUID(),
-                          version: 0,
-                          client: r.client,
-                          data: {
-                            name: r.data.name,
-                            type: "Poster",
-                            planned: r.data.day + "T09:00",
-                            workflow: draftStage,
-                            approval: "Pending",
-                          },
-                        })
-                      }
-                    >
-                      Create festival creative
-                    </button>
-                  )}
-                  {taskActionsFor(r)}
-                  {page === "Reminder" && !arch && (
-                    <section>
+                        {completedCreatives.has(r.id) &&
+                          !published.has(r.id) && (
+                            <small>No publication recorded</small>
+                          )}
+                        <details className="creativeExtras">
+                          <summary>Actions</summary>
+                          <button disabled={busy} onClick={() => open(r)}>
+                            Edit
+                          </button>
+                          {completeAction(r)}
+                          <button
+                            onClick={() =>
+                              open({
+                                id: crypto.randomUUID(),
+                                kind: "Content",
+                                version: 0,
+                                client: r.client,
+                                data: {
+                                  name: r.data.name + " copy",
+                                  type: r.data.type,
+                                  caption: r.data.caption,
+                                  hashtags: r.data.hashtags,
+                                  workflow: draftStage,
+                                  approval: "Pending",
+                                },
+                              })
+                            }
+                          >
+                            Duplicate creative
+                          </button>
+                          <button onClick={() => addLinks(r)}>
+                            Record publication
+                          </button>
+                          <button
+                            disabled={busy}
+                            onClick={() =>
+                              save({
+                                ...r,
+                                data: { ...r.data, archived: !arch },
+                              })
+                            }
+                          >
+                            {arch ? "Restore" : "Archive"}
+                          </button>
+                        </details>
+                      </>
+                    )}
+                    {page === "Task" && (
+                      <small>
+                        {r.client
+                          ? clients.find((c) => c.id === r.client)?.data.name
+                          : "Personal"}
+                      </small>
+                    )}
+                    {page === "Festival" && !arch && (
                       <button
                         onClick={() =>
-                          save({
-                            ...r,
+                          open({
+                            kind: "Content",
+                            id: crypto.randomUUID(),
+                            version: 0,
+                            client: r.client,
                             data: {
-                              ...r.data,
-                              snoozeUntil: undefined,
-                              completed: r.data.completed ? undefined : today(),
+                              name: r.data.name,
+                              type: "Poster",
+                              planned: r.data.day + "T09:00",
+                              workflow: draftStage,
+                              approval: "Pending",
                             },
                           })
                         }
                       >
-                        {r.data.completed ? "Reopen" : "Complete"}
+                        Create festival creative
                       </button>
-                      {!r.data.completed && (
+                    )}
+                    {page === "Task" && !arch && (
+                      <label className="inlinePriority">
+                        Priority
+                        <select
+                          value={r.data.priority || "Normal"}
+                          disabled={busy}
+                          onChange={async (e) => {
+                            const priority = e.target.value;
+                            saving(true);
+                            try {
+                              await save({
+                                ...r,
+                                data: { ...r.data, priority },
+                              });
+                            } finally {
+                              saving(false);
+                            }
+                          }}
+                        >
+                          {["Low", "Normal", "High", "Urgent"].map((v) => (
+                            <option key={v}>{v}</option>
+                          ))}
+                        </select>
+                      </label>
+                    )}
+                    {taskActionsFor(r)}
+                    {page === "Reminder" && !arch && (
+                      <section>
                         <button
                           onClick={() =>
                             save({
                               ...r,
                               data: {
                                 ...r.data,
-                                snoozeUntil: new Date(
-                                  Date.now() + 19800000 + 900000,
-                                )
-                                  .toISOString()
-                                  .slice(0, 16),
+                                snoozeUntil: undefined,
+                                completed: r.data.completed
+                                  ? undefined
+                                  : today(),
                               },
                             })
                           }
                         >
-                          Remind in 15 minutes
+                          {r.data.completed ? "Reopen" : "Complete"}
                         </button>
-                      )}
-                    </section>
-                  )}
-                  {page !== "Content" &&
-                    Object.entries(r.data)
-                      .filter(
-                        ([k, v]) =>
-                          ![
-                            "logo",
-                            "landscapeLogo",
-                            "checklist",
-                            "color",
-                            "name",
-                            "archived",
-                          ].includes(k) &&
-                          v !== "" &&
-                          v != null,
+                        {!r.data.completed && (
+                          <button
+                            onClick={() =>
+                              save({
+                                ...r,
+                                data: {
+                                  ...r.data,
+                                  snoozeUntil: new Date(
+                                    Date.now() + 19800000 + 900000,
+                                  )
+                                    .toISOString()
+                                    .slice(0, 16),
+                                },
+                              })
+                            }
+                          >
+                            Remind in 15 minutes
+                          </button>
+                        )}
+                      </section>
+                    )}
+                    {page !== "Content" &&
+                      Object.entries(r.data)
+                        .filter(
+                          ([k, v]) =>
+                            ![
+                              "logo",
+                              "landscapeLogo",
+                              "checklist",
+                              ...(page === "Task" && !arch ? ["priority"] : []),
+                              "color",
+                              "name",
+                              "archived",
+                            ].includes(k) &&
+                            v !== "" &&
+                            v != null,
+                        )
+                        .map(([k, v]) => (
+                          <p key={k}>
+                            <small>{label(k)}</small>
+                            <br />
+                            {k === "body"
+                              ? String(v)
+                                  .split("\n")
+                                  .map((s, i) => (
+                                    <span style={{ display: "block" }} key={i}>
+                                      {s.startsWith("# ") ? (
+                                        <strong>{s.slice(2)}</strong>
+                                      ) : s.startsWith("- ") ? (
+                                        "• " + s.slice(2)
+                                      ) : /^\[[ x]\]/.test(s) ? (
+                                        <>
+                                          <input
+                                            type="checkbox"
+                                            checked={s[1] === "x"}
+                                            onChange={() =>
+                                              save({
+                                                ...r,
+                                                data: {
+                                                  ...r.data,
+                                                  body: String(v)
+                                                    .split("\n")
+                                                    .map((line, j) =>
+                                                      j === i
+                                                        ? (s[1] === "x"
+                                                            ? "[ ]"
+                                                            : "[x]") +
+                                                          s.slice(3)
+                                                        : line,
+                                                    )
+                                                    .join("\n"),
+                                                },
+                                              })
+                                            }
+                                          />
+                                          {s.slice(3)}
+                                        </>
+                                      ) : (
+                                        s
+                                      )}
+                                    </span>
+                                  ))
+                              : r.kind === "Task" &&
+                                  ["planned", "completed"].includes(k)
+                                ? taskTime(String(v))
+                                : k === "budget"
+                                  ? money(Number(v), r.data.currency)
+                                  : choices[k]
+                                    ? rows.find((o) => o.id === v)?.data.name
+                                    : String(v)}
+                          </p>
+                        ))}
+                    {page === "Note" && (
+                      <>
+                        {page === "Note" &&
+                          files.filter((f) => f.record === r.id).map(preview)}
+                        {picker(r.id)}
+                      </>
+                    )}
+                    {page === "Content" && (
+                      <div
+                        className="creativePosts"
+                        aria-label="Recorded publications"
+                      >
+                        {rows
+                          .filter(
+                            (p) =>
+                              p.kind === "Publication" &&
+                              !p.data.archived &&
+                              p.data.content === r.id,
+                          )
+                          .map((p) => (
+                            <span key={p.id}>
+                              {p.data.platform} · {p.data.outcome}
+                            </span>
+                          ))}
+                      </div>
+                    )}
+                    {page === "Note" &&
+                      ["Task", "Reminder"].map((kind) => (
+                        <button
+                          key={kind}
+                          onClick={() =>
+                            open({
+                              id: crypto.randomUUID(),
+                              kind,
+                              version: 0,
+                              client: r.client,
+                              data: {
+                                name: r.data.name,
+                                type: r.data.type,
+                                source: r.id,
+                                ...(kind === "Task"
+                                  ? {
+                                      description: r.data.body,
+                                      checklist: noteItems(r.data.body),
+                                    }
+                                  : {}),
+                              },
+                            })
+                          }
+                        >
+                          Create {kind}
+                        </button>
+                      ))}
+                    {summary.bills
+                      ?.filter(
+                        (b: Data) =>
+                          b.id === r.id ||
+                          (r.kind === "Client" && b.client === r.id),
                       )
-                      .map(([k, v]) => (
-                        <p key={k}>
-                          <small>{label(k)}</small>
-                          <br />
-                          {k === "body"
-                            ? String(v)
-                                .split("\n")
-                                .map((s, i) => (
-                                  <span style={{ display: "block" }} key={i}>
-                                    {s.startsWith("# ") ? (
-                                      <strong>{s.slice(2)}</strong>
-                                    ) : s.startsWith("- ") ? (
-                                      "• " + s.slice(2)
-                                    ) : /^\[[ x]\]/.test(s) ? (
-                                      <>
-                                        <input
-                                          type="checkbox"
-                                          checked={s[1] === "x"}
-                                          onChange={() =>
-                                            save({
-                                              ...r,
-                                              data: {
-                                                ...r.data,
-                                                body: String(v)
-                                                  .split("\n")
-                                                  .map((line, j) =>
-                                                    j === i
-                                                      ? (s[1] === "x"
-                                                          ? "[ ]"
-                                                          : "[x]") + s.slice(3)
-                                                      : line,
-                                                  )
-                                                  .join("\n"),
-                                              },
-                                            })
-                                          }
-                                        />
-                                        {s.slice(3)}
-                                      </>
-                                    ) : (
-                                      s
-                                    )}
-                                  </span>
-                                ))
-                            : r.kind === "Task" &&
-                                ["planned", "completed"].includes(k)
-                              ? taskTime(String(v))
-                              : k === "budget"
-                                ? money(Number(v), r.data.currency)
-                                : choices[k]
-                                  ? rows.find((o) => o.id === v)?.data.name
-                                  : String(v)}
+                      .map((b: Data) => (
+                        <p key={b.id}>
+                          {b.data.name} ·{" "}
+                          {b.balance
+                            ? b.data.due < today().slice(0, 10)
+                              ? "Overdue"
+                              : "Outstanding"
+                            : "Paid"}{" "}
+                          · {b.data.currency} {b.balance / 100}
                         </p>
                       ))}
-                  {page === "Note" && (
-                    <>
-                      {page === "Note" &&
-                        files.filter((f) => f.record === r.id).map(preview)}
-                      {picker(r.id)}
-                    </>
-                  )}
-                  {page === "Content" && (
-                    <div
-                      className="creativePosts"
-                      aria-label="Recorded publications"
-                    >
-                      {rows
-                        .filter(
-                          (p) =>
-                            p.kind === "Publication" &&
-                            !p.data.archived &&
-                            p.data.content === r.id,
-                        )
-                        .map((p) => (
-                          <span key={p.id}>
-                            {p.data.platform} · {p.data.outcome}
-                          </span>
-                        ))}
-                    </div>
-                  )}
-                  {page === "Note" &&
-                    ["Task", "Reminder"].map((kind) => (
-                      <button
-                        key={kind}
-                        onClick={() =>
-                          open({
-                            id: crypto.randomUUID(),
-                            kind,
-                            version: 0,
-                            client: r.client,
-                            data: {
-                              name: r.data.name,
-                              type: r.data.type,
-                              source: r.id,
-                              ...(kind === "Task"
-                                ? {
-                                    description: r.data.body,
-                                    checklist: noteItems(r.data.body),
-                                  }
-                                : {}),
-                            },
-                          })
-                        }
-                      >
-                        Create {kind}
-                      </button>
-                    ))}
-                  {summary.bills
-                    ?.filter(
-                      (b: Data) =>
-                        b.id === r.id ||
-                        (r.kind === "Client" && b.client === r.id),
-                    )
-                    .map((b: Data) => (
-                      <p key={b.id}>
-                        {b.data.name} ·{" "}
-                        {b.balance
-                          ? b.data.due < today().slice(0, 10)
-                            ? "Overdue"
-                            : "Outstanding"
-                          : "Paid"}{" "}
-                        · {b.data.currency} {b.balance / 100}
-                      </p>
-                    ))}
-                  {summary.targets
-                    ?.filter(
-                      (b: Data) =>
-                        b.id === r.id ||
-                        (r.kind === "Client" && b.client === r.id),
-                    )
-                    .map((b: Data) => (
-                      <p key={b.id}>
-                        {b.data.month} · {b.data.type} · {b.count}/
-                        {b.data.quantity} ·{" "}
-                        {b.percent == null ? "N/A" : b.percent + "%"}
-                      </p>
-                    ))}
-                  {page === "Contract" && !arch && (
-                    <div>
-                      <p>
-                        {Math.round(
-                          (Date.parse(r.data.end) -
-                            Date.parse(today().slice(0, 10))) /
-                            86400000,
-                        )}{" "}
-                        days to end
-                      </p>
-                      <button
-                        onClick={() =>
-                          open({
-                            id: crypto.randomUUID(),
-                            client: r.client,
-                            kind: "Contract",
-                            version: 0,
-                            data: {
-                              ...r.data,
-                              start: advance(r.data.end, "Daily", 1),
-                              end: advance(r.data.end, "Monthly", 12),
-                              renewal: advance(r.data.renewal, "Monthly", 12),
-                            },
-                          })
-                        }
-                      >
-                        Renew as new contract
-                      </button>
-                    </div>
-                  )}
-                  {page === "Campaign" && (
-                    <div>
-                      {r.data.status === "Active" &&
-                        r.data.end < today().slice(0, 10) && (
-                          <strong>End date passed · Review status</strong>
-                        )}
-                      <h3>Linked work</h3>
-                      {rows
-                        .filter(
-                          (w) => w.data.campaign === r.id && !w.data.archived,
-                        )
-                        .map((w) => (
-                          <button
-                            className="workRow"
-                            key={w.id}
-                            onClick={() => view(w)}
-                          >
-                            {w.data.name} ·{" "}
-                            {w.kind === "Content"
-                              ? w.data.workflow
-                              : w.data.completed
-                                ? "Completed"
-                                : "Open"}
-                          </button>
-                        ))}
-                      {!arch && (
+                    {summary.targets
+                      ?.filter(
+                        (b: Data) =>
+                          b.id === r.id ||
+                          (r.kind === "Client" && b.client === r.id),
+                      )
+                      .map((b: Data) => (
+                        <p key={b.id}>
+                          {b.data.month} · {b.data.type} · {b.count}/
+                          {b.data.quantity} ·{" "}
+                          {b.percent == null ? "N/A" : b.percent + "%"}
+                        </p>
+                      ))}
+                    {page === "Contract" && !arch && (
+                      <div>
+                        <p>
+                          {Math.round(
+                            (Date.parse(r.data.end) -
+                              Date.parse(today().slice(0, 10))) /
+                              86400000,
+                          )}{" "}
+                          days to end
+                        </p>
                         <button
                           onClick={() =>
                             open({
                               id: crypto.randomUUID(),
-                              kind: "Content",
-                              version: 0,
                               client: r.client,
+                              kind: "Contract",
+                              version: 0,
                               data: {
-                                campaign: r.id,
-                                name: r.data.name,
-                                workflow: completeStage ?? draftStage,
-                                completed: completeStage
-                                  ? today().slice(0, 10)
-                                  : undefined,
-                                approval: completeStage ? undefined : "Pending",
+                                ...r.data,
+                                start: advance(r.data.end, "Daily", 1),
+                                end: advance(r.data.end, "Monthly", 12),
+                                renewal: advance(r.data.renewal, "Monthly", 12),
                               },
                             })
                           }
                         >
-                          Add campaign creative
+                          Renew as new contract
                         </button>
-                      )}
-                    </div>
-                  )}
-                  {page === "Campaign" && !arch && (
-                    <button
-                      onClick={() =>
-                        open({
-                          id: crypto.randomUUID(),
-                          version: 0,
-                          client: r.client,
-                          kind: "Task",
-                          data: {
-                            campaign: r.id,
-                            name: r.data.name,
-                            type: "Campaign",
-                          },
-                        })
-                      }
-                    >
-                      Link task
-                    </button>
-                  )}
-                  {page !== "Content" && (
-                    <button disabled={busy} onClick={() => open(r)}>
-                      Edit
-                    </button>
-                  )}{" "}
-                  {page !== "Content" && (
-                    <button
-                      disabled={busy}
-                      onClick={() =>
-                        (arch ||
-                          r.kind !== "Workflow" ||
-                          confirm(
-                            "Archive " +
-                              r.data.name +
-                              "? " +
-                              rows.filter(
-                                (x) =>
-                                  x.kind === "Content" &&
-                                  x.data.workflow === r.id,
-                              ).length +
-                              " creatives use this workflow.",
-                          )) &&
-                        save({ ...r, data: { ...r.data, archived: !arch } })
-                      }
-                    >
-                      {arch ? "Restore" : "Archive"}
-                    </button>
-                  )}
-                </article>
+                      </div>
+                    )}
+                    {page === "Campaign" && (
+                      <div>
+                        {r.data.status === "Active" &&
+                          r.data.end < today().slice(0, 10) && (
+                            <strong>End date passed · Review status</strong>
+                          )}
+                        <h3>Linked work</h3>
+                        {rows
+                          .filter(
+                            (w) => w.data.campaign === r.id && !w.data.archived,
+                          )
+                          .map((w) => (
+                            <button
+                              className="workRow"
+                              key={w.id}
+                              onClick={() => view(w)}
+                            >
+                              {w.data.name} ·{" "}
+                              {w.kind === "Content"
+                                ? w.data.workflow
+                                : w.data.completed
+                                  ? "Completed"
+                                  : "Open"}
+                            </button>
+                          ))}
+                        {!arch && (
+                          <button
+                            onClick={() =>
+                              open({
+                                id: crypto.randomUUID(),
+                                kind: "Content",
+                                version: 0,
+                                client: r.client,
+                                data: {
+                                  campaign: r.id,
+                                  name: r.data.name,
+                                  type:
+                                    localStorage.recentCreativeType ||
+                                    undefined,
+                                  workflow: completeStage ?? draftStage,
+                                  completed: completeStage
+                                    ? today().slice(0, 10)
+                                    : undefined,
+                                  approval: completeStage
+                                    ? undefined
+                                    : "Pending",
+                                },
+                              })
+                            }
+                          >
+                            Add campaign creative
+                          </button>
+                        )}
+                      </div>
+                    )}
+                    {page === "Campaign" && !arch && (
+                      <button
+                        onClick={() =>
+                          open({
+                            id: crypto.randomUUID(),
+                            version: 0,
+                            client: r.client,
+                            kind: "Task",
+                            data: {
+                              campaign: r.id,
+                              name: r.data.name,
+                              type: "Campaign",
+                            },
+                          })
+                        }
+                      >
+                        Link task
+                      </button>
+                    )}
+                    {page !== "Content" && (
+                      <button disabled={busy} onClick={() => open(r)}>
+                        Edit
+                      </button>
+                    )}{" "}
+                    {page !== "Content" && (
+                      <button
+                        disabled={busy}
+                        onClick={() =>
+                          (arch ||
+                            r.kind !== "Workflow" ||
+                            confirm(
+                              "Archive " +
+                                r.data.name +
+                                "? " +
+                                rows.filter(
+                                  (x) =>
+                                    x.kind === "Content" &&
+                                    x.data.workflow === r.id,
+                                ).length +
+                                " creatives use this workflow.",
+                            )) &&
+                          save({ ...r, data: { ...r.data, archived: !arch } })
+                        }
+                      >
+                        {arch ? "Restore" : "Archive"}
+                      </button>
+                    )}
+                  </article>
+                </Fragment>
               ))}
             </div>
             {!list.length && (
@@ -2654,8 +3015,26 @@ function App() {
             />
           ) : (
             <form
+              noValidate={edit.kind === "Content"}
               onSubmit={(e) => {
                 e.preventDefault();
+                if (edit.kind === "Content") {
+                  err("");
+                  const errors = creativeIssues(
+                    edit,
+                    links,
+                    rows,
+                    today(),
+                    linkOnly,
+                    !!finished,
+                    requireDate,
+                  );
+                  if (Object.keys(errors).length) {
+                    attempt((v) => v + 1);
+                    return;
+                  }
+                  if (!e.currentTarget.reportValidity()) return;
+                }
                 submit(
                   edit,
                   (e.nativeEvent as SubmitEvent).submitter?.getAttribute(
@@ -2674,6 +3053,14 @@ function App() {
                     : (edit.version ? "Edit " : "New ") +
                       edit.kind.toLowerCase()}
               </h2>
+              {edit.kind === "Content" && (
+                <small className="requiredNote">
+                  <span aria-hidden="true">*</span> Required fields
+                  {!linkOnly
+                    ? " · Media and publication links are optional."
+                    : ""}
+                </small>
+              )}
               {edit.kind === "Client" && (
                 <div className="clientJump">
                   {["Details", "Social", "Branding"].map((name, i) => (
@@ -2739,7 +3126,7 @@ function App() {
                         actual work date separately.
                       </small>
                     )}
-                    {finished && !d.completed && (
+                    {finished && !d.completed && !requireDate && (
                       <small>
                         Enter the work date to include this creative in monthly
                         production totals.
@@ -2767,6 +3154,9 @@ function App() {
                         ? "Client (optional)"
                         : "Client"}
                       <select
+                        aria-label={
+                          edit.kind === "Content" ? "Client" : undefined
+                        }
                         required={!(edit.kind === "Task" && d.checklist)}
                         disabled={!!edit.version || !!d.source || !!d.campaign}
                         value={edit.client || ""}
@@ -2811,6 +3201,9 @@ function App() {
                             </option>
                           ))}
                       </select>
+                      {edit.kind === "Content" && (
+                        <FieldHint issues={issues} field="client" />
+                      )}
                     </label>
                   )
                 )}
@@ -2923,7 +3316,8 @@ function App() {
                                   "renewal",
                                   "actual",
                                 ].includes(k) ||
-                                (k === "planned" && edit.kind === "Reminder")
+                                (k === "planned" &&
+                                  (edit.kind === "Reminder" || requireDate))
                               }
                               change={(v) =>
                                 change(
@@ -3104,6 +3498,9 @@ function App() {
                                   "body",
                                 ].includes(k) ? (
                                 <textarea
+                                  aria-label={
+                                    k === "caption" ? "Caption" : undefined
+                                  }
                                   required={
                                     edit.kind === "Note" && k === "body"
                                   }
@@ -3238,9 +3635,33 @@ function App() {
                           )}
                           {edit.kind === "Content" &&
                             k === "planned" &&
-                            finished &&
-                            d.completed?.startsWith(today().slice(0, 10)) && (
-                              <small>Today · Change for earlier work</small>
+                            finished && (
+                              <div className="workDates">
+                                {["Today", "Yesterday"].map((name, i) => {
+                                  const day = advance(
+                                    today().slice(0, 10),
+                                    "Daily",
+                                    -i,
+                                  );
+                                  return (
+                                    <button
+                                      type="button"
+                                      key={name}
+                                      aria-pressed={
+                                        d.completed?.startsWith(day) || false
+                                      }
+                                      onClick={() =>
+                                        change(
+                                          "completed",
+                                          day + (d.completed?.slice(10) || ""),
+                                        )
+                                      }
+                                    >
+                                      {name}
+                                    </button>
+                                  );
+                                })}
+                              </div>
                             )}
                           {["logo", "landscapeLogo"].includes(k) && d[k] && (
                             <button
@@ -3255,6 +3676,9 @@ function App() {
                             >
                               Remove
                             </button>
+                          )}
+                          {edit.kind === "Content" && (
+                            <FieldHint field={k} issues={issues} />
                           )}
                         </div>
                       </Fragment>
@@ -3382,6 +3806,7 @@ function App() {
                         key={edit.id}
                         workDay={d.completed?.slice(0, 10)}
                         links={links}
+                        issues={issues}
                         set={(next) => {
                           dirty.current = true;
                           setLinks(next);
@@ -3437,7 +3862,15 @@ function App() {
                     number for a distinct position.
                   </p>
                 )}
-              {notice}
+              {invalid ? (
+                <p className="creativeAlert" role="alert">
+                  {invalid === 1
+                    ? "Check the highlighted field."
+                    : "Check the " + invalid + " highlighted fields."}
+                </p>
+              ) : (
+                notice
+              )}
               <section>
                 <button type="button" onClick={cancelEditor}>
                   Cancel
